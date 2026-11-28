@@ -201,6 +201,31 @@ select { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); bor
 .logs { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .logs pre { height: min(60vh, 560px); min-height: 280px; margin: 0; padding: 12px 14px; overflow: auto; background: var(--log-bg); color: var(--log-ink); font: 400 12px/1.6 var(--mono); white-space: pre; }
 .logs pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* ANSI colors in logs (src/ansi.ts). The log panel is dark in both themes, so one palette. */
+.logs pre {
+  --ansi-black: oklch(0.45 0.01 260); --ansi-red: oklch(0.7 0.17 25); --ansi-green: oklch(0.76 0.15 145);
+  --ansi-yellow: oklch(0.83 0.14 90); --ansi-blue: oklch(0.7 0.13 250); --ansi-magenta: oklch(0.72 0.15 320);
+  --ansi-cyan: oklch(0.78 0.11 205); --ansi-white: oklch(0.88 0.006 260);
+  --ansi-bright-black: oklch(0.6 0.01 260); --ansi-bright-red: oklch(0.78 0.16 25); --ansi-bright-green: oklch(0.85 0.16 145);
+  --ansi-bright-yellow: oklch(0.91 0.14 95); --ansi-bright-blue: oklch(0.8 0.12 250); --ansi-bright-magenta: oklch(0.82 0.13 320);
+  --ansi-bright-cyan: oklch(0.87 0.1 205); --ansi-bright-white: oklch(0.98 0 0);
+}
+.ansi-black-fg { color: var(--ansi-black); } .ansi-black-bg { background: var(--ansi-black); }
+.ansi-red-fg { color: var(--ansi-red); } .ansi-red-bg { background: var(--ansi-red); }
+.ansi-green-fg { color: var(--ansi-green); } .ansi-green-bg { background: var(--ansi-green); }
+.ansi-yellow-fg { color: var(--ansi-yellow); } .ansi-yellow-bg { background: var(--ansi-yellow); }
+.ansi-blue-fg { color: var(--ansi-blue); } .ansi-blue-bg { background: var(--ansi-blue); }
+.ansi-magenta-fg { color: var(--ansi-magenta); } .ansi-magenta-bg { background: var(--ansi-magenta); }
+.ansi-cyan-fg { color: var(--ansi-cyan); } .ansi-cyan-bg { background: var(--ansi-cyan); }
+.ansi-white-fg { color: var(--ansi-white); } .ansi-white-bg { background: var(--ansi-white); }
+.ansi-bright-black-fg { color: var(--ansi-bright-black); } .ansi-bright-black-bg { background: var(--ansi-bright-black); }
+.ansi-bright-red-fg { color: var(--ansi-bright-red); } .ansi-bright-red-bg { background: var(--ansi-bright-red); }
+.ansi-bright-green-fg { color: var(--ansi-bright-green); } .ansi-bright-green-bg { background: var(--ansi-bright-green); }
+.ansi-bright-yellow-fg { color: var(--ansi-bright-yellow); } .ansi-bright-yellow-bg { background: var(--ansi-bright-yellow); }
+.ansi-bright-blue-fg { color: var(--ansi-bright-blue); } .ansi-bright-blue-bg { background: var(--ansi-bright-blue); }
+.ansi-bright-magenta-fg { color: var(--ansi-bright-magenta); } .ansi-bright-magenta-bg { background: var(--ansi-bright-magenta); }
+.ansi-bright-cyan-fg { color: var(--ansi-bright-cyan); } .ansi-bright-cyan-bg { background: var(--ansi-bright-cyan); }
+.ansi-bright-white-fg { color: var(--ansi-bright-white); } .ansi-bright-white-bg { background: var(--ansi-bright-white); }
 .results { margin-top: 14px; }
 .files tr:last-child td { border-bottom: 0; }
 

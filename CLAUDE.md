@@ -62,6 +62,8 @@ The target platform is Kubernetes. Docker is used only to build and push the ima
 
 **Run configs** are an ordered list of up to 8 layers (inline JSON, inline YAML, MinIO object, or saved-config reference). All inline layers together are limited to 256 KB (`INLINE_LIMIT` in `src/configText.ts`, which also validates and converts JSON/YAML text). The run form (`src/pages/RunForm.tsx`, the largest file) handles layers and assets. When editing a draft it detects concurrent edits from other clients and can save the draft as a new run if it was started or deleted elsewhere.
 
+**Logs** (`LogsTab` in `src/pages/RunDetail.tsx`): SkyPilot output carries ANSI color codes. `src/ansi.ts` turns them into HTML with `ansi_up` (which escapes the text; standard colors become `ansi-*-fg` classes styled in `styles.css`), and "Copy logs" copies the text with the codes stripped.
+
 **Storage paths are never typed.** Trainer, dataset, config-object and asset fields are picked with `components/Browse.tsx` over `/api/browse`, inside the locations from `/api/options`. `useOptions` fetches options once per session.
 
 **Styling**: plain CSS in `src/styles.css`, with oklch design tokens at the top (light, plus dark via `prefers-color-scheme`) and one color pair per run state (`--st-<state>` / `--st-<state>-bg`). Use these tokens rather than hard-coded colors. The fonts are IBM Plex Sans and Mono via @fontsource.

@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, configLayers, isActive, isTerminal, type ConfigEntry, type Results, type Run } from '../api';
+import { ansiToHtml, stripAnsi } from '../ansi';
 import { toText } from '../configText';
 import { isGone, keys, useOptions, useSavedConfig, useCollect, useDeleteRun, useLogs, useResults, useRun, useRunAction, useStatusPolling } from '../queries';
 import { absTime, bytes, middle } from '../format';
@@ -220,6 +221,9 @@ function LogsTab({ run }: { run: Run }) {
   const q = useLogs(run.id, tail, isActive(run.execution.state));
   const ref = useRef<HTMLPreElement>(null);
   const text = q.data?.logs ?? '';
+  // SkyPilot colors its output with ANSI codes: render them, and copy without them.
+  const html = useMemo(() => ansiToHtml(text), [text]);
+  const plain = useMemo(() => stripAnsi(text), [text]);
 
   // Follow the tail unless the user has scrolled up.
   useLayoutEffect(() => {
@@ -243,14 +247,15 @@ function LogsTab({ run }: { run: Run }) {
         <span className="grow" />
         <button type="button" className={`btn sm toggle${follow ? ' on' : ''}`} aria-pressed={follow} onClick={() => setFollow(f => !f)}>Follow</button>
         <button type="button" className={`btn sm toggle${wrap ? ' on' : ''}`} aria-pressed={wrap} onClick={() => setWrap(w => !w)}>Wrap</button>
-        <CopyButton text={text} label="Copy logs" />
+        <CopyButton text={plain} label="Copy logs" />
       </div>
       <pre ref={ref} tabIndex={0} aria-label="Run logs" className={wrap ? 'wrap' : ''}
         onScroll={ev => {
           const el = ev.currentTarget;
           const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           if (atBottom !== follow) setFollow(atBottom);
-        }}>{q.isPending ? 'Loading logs…' : text}</pre>
+        }}
+        {...(q.isPending ? { children: 'Loading logs…' } : { dangerouslySetInnerHTML: { __html: html } })} />
     </div>
   );
 }
