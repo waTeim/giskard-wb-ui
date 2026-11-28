@@ -24,7 +24,7 @@ DOCKER   ?= docker
 # Server configuration file (see config.example.yaml), mounted as /etc/giskard-ui/config.yaml.
 CONFIG ?= config.yaml
 CONFIG_PATH := $(abspath $(CONFIG))
-# Secrets (OIDC_CLIENT_SECRET, SESSION_SECRET) for make dev and make run. See .env.example.
+# Secrets (OIDC_CLIENT_SECRET, SESSION_SECRET) for make dev and make run. See env.example.
 ENV_FILE ?= .env.local
 
 REF := $(if $(REGISTRY),$(REGISTRY)/,)$(IMAGE)
@@ -32,7 +32,9 @@ REF := $(if $(REGISTRY),$(REGISTRY)/,)$(IMAGE)
 .DEFAULT_GOAL := help
 # Kubernetes (Helm). The cluster needs ingress-nginx and cert-manager.
 RELEASE     ?= giskard-wb-ui
-NAMESPACE   ?= giskard
+# Empty: the kubectl context's namespace.
+NAMESPACE   ?=
+NS_FLAG      = $(if $(NAMESPACE),--namespace $(NAMESPACE))
 # Site values, used when the file exists (make values.yaml creates it from values.yaml.example).
 VALUES_FILE ?= values.yaml
 # Optional overrides of values.yaml: Ingress host and cert-manager ClusterIssuer.
@@ -50,7 +52,7 @@ PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 
 # Later flags win: values.yaml, then $(CONFIG) as the ConfigMap's config.yaml (when it exists),
 # then the image this Makefile builds, then HOST / ISSUER, then $(VALUES).
-HELM_ARGS = --namespace $(NAMESPACE) \
+HELM_ARGS = $(NS_FLAG) \
 	$(if $(wildcard $(VALUES_FILE)),-f $(VALUES_FILE)) \
 	$(if $(wildcard $(CONFIG_PATH)),--set-file configFile=$(CONFIG_PATH)) \
 	--set image.repository=$(REF) --set image.tag=$(TAG) \
@@ -83,11 +85,11 @@ test: install ## Run the server tests (mock identity provider; no network needed
 	npm test
 
 image: ## Build the container image
-	$(DOCKER) build -t $(REF):$(TAG) -t $(REF):latest .
+	$(DOCKER) build --platform linux/amd64 -t $(REF):$(TAG) -t $(REF):latest .
 
 run: image ## Run the image on http://localhost:$(PORT) with $(CONFIG) and the secrets in $(ENV_FILE)
 	@test -f "$(CONFIG_PATH)" || { echo "Config file not found: $(CONFIG_PATH) (run make config.yaml, then edit it)"; exit 1; }
-	@test -f "$(ENV_FILE)" || { echo "Secrets file not found: $(ENV_FILE) (copy .env.example, then edit it)"; exit 1; }
+	@test -f "$(ENV_FILE)" || { echo "Secrets file not found: $(ENV_FILE) (copy env.example, then edit it)"; exit 1; }
 	$(DOCKER) run --rm -p $(PORT):8080 --env-file "$(ENV_FILE)" \
 		-e PUBLIC_URL=http://localhost:$(PORT) \
 		-v "$(CONFIG_PATH)":/etc/giskard-ui/config.yaml:ro \
@@ -119,13 +121,13 @@ helm-lint: ## Lint the chart and render it with the CI values (no cluster needed
 
 venv: .venv/bin/python ## Create .venv with the Python packages for bin/ (the kubernetes client)
 
-.venv/bin/python: bin/requirements.txt
+.venv/bin/python: requirements.txt
 	python3 -m venv .venv
-	.venv/bin/pip install -q -r bin/requirements.txt
+	.venv/bin/pip install -q -r requirements.txt
 	@touch $@
 
-oidc-secret: ## Create or update the OIDC Secret in NAMESPACE (CLIENT_SECRET_FILE, default: prompt); new session key
-	$(PYTHON) bin/create-oidc-secret.py --namespace $(NAMESPACE) $(OIDC_SECRET_ARGS) $(if $(CLIENT_SECRET_FILE),-- $(CLIENT_SECRET_FILE))
+oidc-secret: ## Create or update the OIDC Secret (CLIENT_SECRET_FILE, default: prompt); new session key
+	$(PYTHON) bin/create-oidc-secret.py $(NS_FLAG) $(OIDC_SECRET_ARGS) $(if $(CLIENT_SECRET_FILE),-- $(CLIENT_SECRET_FILE))
 
 helm-template: ## Render the manifests helm-install would apply
 	$(HELM) template $(RELEASE) $(CHART) $(HELM_ARGS)
@@ -134,13 +136,13 @@ helm-install: ## Install or upgrade the release (set REGISTRY; push the image fi
 	@test -n "$(TAG)" || { echo "Could not read appVersion from $(CHART)/Chart.yaml"; exit 1; }
 	@test -n "$(REGISTRY)" || echo "Warning: REGISTRY is empty, so the cluster must already have image $(REF):$(TAG)"
 	$(HELM) upgrade --install $(RELEASE) $(CHART) $(HELM_ARGS) \
-		--create-namespace --wait --timeout 5m
+		--wait --timeout 5m
 
 helm-test: ## Run the chart's in-cluster tests against the release
-	$(HELM) test $(RELEASE) --namespace $(NAMESPACE) --logs
+	$(HELM) test $(RELEASE) $(NS_FLAG) --logs
 
 helm-uninstall: ## Remove the release
-	$(HELM) uninstall $(RELEASE) --namespace $(NAMESPACE)
+	$(HELM) uninstall $(RELEASE) $(NS_FLAG)
 
 clean: ## Remove build output and dependencies
 	rm -rf dist dist-server node_modules .venv

@@ -17,7 +17,8 @@
 
 # Helm release (make helm-install, helm-test, helm-uninstall, oidc-secret)
 # RELEASE     = giskard-wb-ui
-# NAMESPACE   = giskard
+# Default: the kubectl context's namespace.
+# NAMESPACE   = my-namespace
 # VALUES_FILE = values.yaml
 # HOST        = giskard.example.com
 # ISSUER      = letsencrypt-prod

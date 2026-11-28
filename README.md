@@ -53,7 +53,7 @@ Each setting can also be set by environment (`PUBLIC_URL`, `API_BASE_URL`, `OIDC
 ## Build and run the container
 
     make config.yaml && $EDITOR config.yaml
-    cp .env.example .env.local && $EDITOR .env.local   # OIDC_CLIENT_SECRET
+    cp env.example .env.local && $EDITOR .env.local   # OIDC_CLIENT_SECRET
     make run                                           # http://localhost:8080
 
 For this, the Keycloak client also needs the redirect URI `http://localhost:8080/auth/callback`.
@@ -71,44 +71,48 @@ The chart in `chart/` deploys the image behind **ingress-nginx**, with a TLS cer
 **cert-manager**. Both must already be installed in the cluster, along with a ClusterIssuer
 (default `letsencrypt-prod`). Create the client secret first. The chart only references it:
 
-    kubectl create namespace giskard
     make venv oidc-secret                          # prompts for the Keycloak client secret
     make values.yaml && $EDITOR values.yaml        # host, secret name, config, resources
     make push helm-install REGISTRY=registry.example.com/team
     make helm-test                                 # in-cluster checks against the release
 
-`make oidc-secret` runs `bin/create-oidc-secret.py`, which creates or updates the Secret
-`giskard-wb-ui-oidc` in `NAMESPACE` (the same namespace `helm-install` uses), which must already
-exist. Run directly, the script defaults to the kubeconfig context's namespace, as kubectl does. It reads the client secret
-from a file (`CLIENT_SECRET_FILE=path`), from stdin (`CLIENT_SECRET_FILE=-`), or from
-`--client-secret`. Without any of them, it prompts for it without echoing. It generates a new
-session secret on every run. Run the script with `--help` for the other options: `--dry-run`, `--context`, and the Secret name and keys. For example:
+These commands use the kubectl context's namespace, which must already exist. Set `NAMESPACE`
+(on the command line or in `config.mk`) to use another; `oidc-secret`, `helm-install`, `helm-test`
+and `helm-uninstall` all use it, so the Secret and the release stay together.
 
-    pass show keycloak/giskard-ui | .venv/bin/python bin/create-oidc-secret.py -n giskard -
+`make oidc-secret` runs `bin/create-oidc-secret.py`, which creates or updates the Secret
+`giskard-wb-ui-oidc`. Run directly, the script also defaults to the context's namespace (`-n`
+overrides it). It reads the client secret from a file (`CLIENT_SECRET_FILE=path`), from stdin
+(`CLIENT_SECRET_FILE=-`), or from `--client-secret`. Without any of them, it prompts for it without
+echoing. It generates a new session secret on every run. Run the script with `--help` for the
+other options: `--dry-run`, `--context`, and the Secret name and keys. For example:
+
+    pass show keycloak/giskard-ui | .venv/bin/python bin/create-oidc-secret.py -n <namespace> -
 
 Running pods keep the old values: after updating the Secret of a running release, restart them
-with `kubectl -n giskard rollout restart deployment -l app.kubernetes.io/name=giskard-wb-ui`. That
-signs everyone out, because the session secret is new.
+with `kubectl -n <namespace> rollout restart deployment -l app.kubernetes.io/name=giskard-wb-ui`.
+That signs everyone out, because the session secret is new.
 
 It uses the Kubernetes API through the official Python client (`kubernetes`, pinned in
-`bin/requirements.txt`), not kubectl: `make venv` installs it into `.venv`, which `make oidc-secret`
+`requirements.txt`), not kubectl: `make venv` installs it into `.venv`, which `make oidc-secret`
 then uses, or run `uv run bin/create-oidc-secret.py`. It reads your kubeconfig (`$KUBECONFIG` or
-`~/.kube/config`), or the service account in a pod. It applies the Secret server-side, so the Secret carries no `last-applied-configuration`
-copy of the values. `--dry-run` needs neither the package nor a cluster.
+`~/.kube/config`), or the service account in a pod. It applies the Secret server-side, so the
+Secret carries no `last-applied-configuration` copy of the values. `--dry-run` contacts no cluster.
+With `-n` it doesn't need the package either.
 
 The image is tagged with the chart's `appVersion` (`chart/Chart.yaml`) and with `latest`, and the
 release deploys the `appVersion` tag. Bump `appVersion` for each release, so the cluster pulls the
 new image. `make tag` prints the tag.
 
-`helm-install` runs `helm upgrade --install --wait` into `NAMESPACE` (default `giskard`, created if
-missing) for the current kubectl context. It reads `values.yaml` when it exists (see
+`helm-install` runs `helm upgrade --install --wait` for the current kubectl context, into
+`NAMESPACE` when set, otherwise into the context's namespace. The namespace must already exist. It reads `values.yaml` when it exists (see
 `values.yaml.example`), and uses `./config.yaml`, when that exists, as the server config instead of
 the `config:` block. `HOST=` and `ISSUER=` override the Ingress host and ClusterIssuer from the
 values file. Other variables: `RELEASE`, `VALUES_FILE`, `CONFIG`, and `VALUES="-f more.yaml"`.
 `make helm-template` prints the manifests without applying them, and `make helm-uninstall` removes
 the release.
 
-Without make: `helm upgrade --install giskard-wb-ui chart -n giskard -f values.yaml --set image.repository=...`.
+Without make: `helm upgrade --install giskard-wb-ui chart -n <namespace> -f values.yaml --set image.repository=...`.
 Instead of the `config:` values you can pass the file (`--set-file configFile=config.yaml`), or point
 `existingConfigMap` at a ConfigMap with a `config.yaml` key. The chart refuses to render without
 `secret.name`, `ingress.host`, `apiBaseUrl`, `oidc.issuer` or `oidc.clientId`. A config change rolls

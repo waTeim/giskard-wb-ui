@@ -24,8 +24,8 @@ make config.mk    # site Makefile variables (REGISTRY, NAMESPACE, HOST, ...) fro
 
 make helm-lint    # helm lint --strict + render with chart/ci/test-values.yaml; also asserts that rendering without host/config fails
 make helm-template HOST=... CONFIG=config.example.yaml   # print the manifests helm-install would apply
-make helm-install REGISTRY=...   # helm upgrade --install --wait into NAMESPACE (default giskard), using ./values.yaml and ./config.yaml if present
-make venv         # .venv with bin/requirements.txt (the kubernetes Python client)
+make helm-install REGISTRY=...   # helm upgrade --install --wait into NAMESPACE (default: the kubectl context's namespace), using ./values.yaml and ./config.yaml if present
+make venv         # .venv with requirements.txt (the kubernetes Python client)
 make oidc-secret  # bin/create-oidc-secret.py: create/update the client Secret (CLIENT_SECRET_FILE=path or - for stdin; prompts without it)
 make helm-test    # in-cluster smoke test pod (chart/templates/tests/test-serving.yaml)
 ```

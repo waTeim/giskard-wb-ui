@@ -7,7 +7,7 @@
 
 The Helm chart only references this Secret, through secret.name. The session key (the cookie
 encryption key) is generated anew on every run. The script talks to the Kubernetes API with the
-official Python client (pip install -r bin/requirements.txt), using your kubeconfig
+official Python client (pip install -r requirements.txt), using your kubeconfig
 ($KUBECONFIG or ~/.kube/config), or the service account when it runs in a pod. It applies the
 Secret server-side, so the Secret carries no last-applied-configuration copy of the values.
 """
@@ -34,12 +34,12 @@ EXAMPLES = f"""\
 examples:
   {PROG}                      prompts for the client secret
   {PROG} client-secret.txt
-  pass show keycloak/giskard-ui | {PROG} -n giskard -
+  pass show keycloak/giskard-ui | {PROG} -n my-namespace -
   {PROG} --client-secret "$SECRET" --context prod
 
 The pods read the Secret at startup. Afterwards restart them (which signs everyone out,
 because the session key is new):
-  kubectl -n giskard rollout restart deployment -l app.kubernetes.io/name=giskard-wb-ui
+  kubectl -n <namespace> rollout restart deployment -l app.kubernetes.io/name=giskard-wb-ui
 """
 
 
@@ -168,7 +168,7 @@ def kubernetes_modules():
     try:
         from kubernetes import client, config
     except ImportError:
-        die("the kubernetes Python package is missing: pip install -r bin/requirements.txt "
+        die("the kubernetes Python package is missing: pip install -r requirements.txt "
             "(or make venv, or uv run bin/create-oidc-secret.py)")
     return client, config
 
