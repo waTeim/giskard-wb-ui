@@ -1,0 +1,11 @@
+{{- if not .Values.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "giskard-wb-ui.configMapName" . }}
+  labels:
+    {{- include "giskard-wb-ui.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "giskard-wb-ui.configYaml" . | nindent 4 }}
+{{- end }}

@@ -1,0 +1,31 @@
+# Site settings for the Makefile. Copy to config.mk (make config.mk) and uncomment what you need.
+# config.mk is git-ignored. Command-line variables (make VAR=value) still override it. Variables
+# set here override the environment, except those left commented out. Use make syntax: no quotes,
+# and $$ for a literal $.
+
+# Container image: $(REGISTRY)/$(IMAGE):$(TAG), also tagged latest.
+# REGISTRY = registry.example.com/team
+# IMAGE    = giskard-wb-ui
+# TAG defaults to appVersion in chart/Chart.yaml. Override it only for a one-off build.
+# TAG      = 0.1.0-rc1
+# DOCKER   = docker
+
+# make dev / make run
+# PORT     = 8080
+# CONFIG   = config.yaml
+# ENV_FILE = .env.local
+
+# Helm release (make helm-install, helm-test, helm-uninstall, oidc-secret)
+# RELEASE     = giskard-wb-ui
+# NAMESPACE   = giskard
+# VALUES_FILE = values.yaml
+# HOST        = giskard.example.com
+# ISSUER      = letsencrypt-prod
+# VALUES      = -f prod-values.yaml --kube-context prod
+# HELM        = helm
+# CHART       = chart
+
+# make oidc-secret: client secret from a file, or - for stdin; empty prompts for it.
+# CLIENT_SECRET_FILE =
+# OIDC_SECRET_ARGS   = --context prod
+# PYTHON             = .venv/bin/python

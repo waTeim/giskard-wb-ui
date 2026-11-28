@@ -1,0 +1,141 @@
+# Giskard Workbench UI chart.
+# Required: ingress.host and the runtime config (config.* or configFile).
+
+replicaCount: 2
+
+image:
+  # The image built by `make image` and pushed by `make push`.
+  repository: giskard-wb-ui
+  pullPolicy: IfNotPresent
+  # Defaults to the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Server configuration, rendered into a ConfigMap mounted at /etc/giskard-ui/config.yaml.
+# Not served to browsers. See config.example.yaml at the repo root.
+config:
+  # Origin of this UI. Default: https://<ingress.host> (http:// without TLS).
+  publicUrl: ""
+  # The API's public origin, e.g. https://giskard-api.example.com. Browsers call it directly with
+  # the access token, so the API's server.cors_allowed_origins must list the UI's public URL.
+  apiBaseUrl: ""
+  oidc:
+    # Keycloak realm URL: https://<host>/realms/<realm>
+    issuer: ""
+    # Confidential Keycloak client (client authentication on, standard flow).
+    clientId: giskard-ui
+    scope: openid profile
+    # Audience the API requires in access tokens. Empty: not checked at sign-in.
+    audience: ""
+  session:
+    maxAgeSeconds: 43200
+
+# Alternatively, the whole config.yaml as a string. It overrides `config` when set.
+#   helm install ... --set-file configFile=config.yaml
+configFile: ""
+
+# Use an existing ConfigMap instead (it must have a `config.yaml` key). The chart then creates
+# none and does not validate it. Pods do not restart automatically when it changes.
+existingConfigMap: ""
+
+# The OIDC client secret, from an existing Secret (the chart never creates it):
+#   bin/create-oidc-secret.py -n <ns> <file with the client secret>   (or: make venv oidc-secret)
+# Pods read it at startup: restart them after rotating it (kubectl rollout restart).
+secret:
+  # Name of the Secret. Required.
+  name: ""
+  clientSecretKey: client-secret
+  # Optional key in the same Secret holding the session cookie key (32+ random characters).
+  # Empty: derived from the client secret, so rotating the client secret signs everyone out.
+  sessionSecretKey: ""
+
+serviceAccount:
+  create: true
+  # The app never talks to the Kubernetes API.
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# Compatible with the "restricted" Pod Security Standard. The image runs as the node user (uid 1000).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: true
+  # ingress-nginx IngressClass.
+  className: nginx
+  # Public host name, e.g. giskard.example.com. The Keycloak client's redirect URI must be
+  # https://<host>/auth/callback, and the API's cors_allowed_origins must list https://<host>.
+  host: ""
+  # ingress-nginx buffer for response headers. The session is kept in cookies of up to a few KB,
+  # larger than the 4k default. (The request Cookie header is bounded by the controller's
+  # large-client-header-buffers setting, 8k per header by default.)
+  proxyBufferSize: 16k
+  annotations: {}
+  tls:
+    enabled: true
+    # Secret that cert-manager writes the certificate into. Default: <fullname>-tls
+    secretName: ""
+    # cert-manager issuer. kind is ClusterIssuer or Issuer. Leave name empty to manage
+    # the certificate yourself (the Secret must then already exist).
+    issuer:
+      kind: ClusterIssuer
+      name: letsencrypt-prod
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 80
+
+# Kept available during node drains when replicaCount (or minReplicas) > 1.
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+volumes: []
+volumeMounts: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Image used by `helm test` pods.
+tests:
+  image: curlimages/curl:8.11.1

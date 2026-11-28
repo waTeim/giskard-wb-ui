@@ -1,0 +1,11 @@
+# Values used by `make helm-lint` (and chart-testing, which reads ci/*-values.yaml).
+ingress:
+  host: giskard.example.com
+secret:
+  name: giskard-wb-ui-oidc
+config:
+  apiBaseUrl: https://giskard-api.example.com
+  oidc:
+    issuer: https://keycloak.example.com/realms/giskard
+    clientId: giskard-ui
+    audience: giskard-api

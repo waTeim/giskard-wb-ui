@@ -1,0 +1,82 @@
+# Site values for the Giskard Workbench UI Helm chart (chart/).
+#   make values.yaml          copy this file, then edit it
+#   make push helm-install REGISTRY=registry.example.com/team
+# make helm-install passes values.yaml to helm automatically. Every key is documented in
+# chart/values.yaml; set only what differs from those defaults.
+
+# The Makefile sets image.repository and image.tag (the chart appVersion) from REGISTRY / IMAGE.
+# Set them here only when you run helm directly.
+# image:
+#   repository: registry.example.com/team/giskard-wb-ui
+#   tag: "0.1.0"
+#   pullPolicy: IfNotPresent
+# imagePullSecrets:
+#   - name: registry-credentials
+
+replicaCount: 2
+
+ingress:
+  # Public host name. The Keycloak client needs the redirect URI https://<host>/auth/callback
+  # and post-logout redirect URI https://<host>/; the API's cors_allowed_origins needs https://<host>.
+  host: giskard.example.com
+  className: nginx
+  # Response header buffer for the session cookies (ingress-nginx default: 4k).
+  proxyBufferSize: 16k
+  annotations: {}
+    # nginx.ingress.kubernetes.io/whitelist-source-range: 10.0.0.0/8
+  tls:
+    enabled: true
+    secretName: giskard-wb-ui-tls
+    # cert-manager issuer. Use kind: Issuer for a namespaced issuer. Set name: "" to manage
+    # the TLS Secret yourself.
+    issuer:
+      kind: ClusterIssuer
+      name: letsencrypt-prod
+
+# The OIDC client secret, from a Secret you create (the chart never stores it):
+#   make oidc-secret              prompts for the client secret; or CLIENT_SECRET_FILE=path (- for stdin)
+#   bin/create-oidc-secret.py --help   (make venv installs the kubernetes package it needs)
+secret:
+  name: giskard-wb-ui-oidc
+  clientSecretKey: client-secret
+  # Optional: without it the cookie key is derived from the client secret.
+  sessionSecretKey: session-secret
+
+# Server configuration (becomes the ConfigMap's config.yaml; never served to browsers).
+# If ./config.yaml exists, make helm-install uses that file instead of this block.
+# See config.example.yaml.
+config:
+  # Default: https://<ingress.host>
+  # publicUrl: https://giskard.example.com
+  # The API's public origin. Browsers call it with the access token; its
+  # server.cors_allowed_origins must list this UI's URL.
+  apiBaseUrl: https://giskard-api.example.com
+  oidc:
+    issuer: https://keycloak.example.com/realms/giskard
+    # Confidential client: client authentication on, standard flow.
+    clientId: giskard-ui
+    scope: openid profile
+    # Audience the API requires. Sign-in fails with an explanation when tokens lack it.
+    audience: giskard-api
+  session:
+    maxAgeSeconds: 43200
+
+# Or use a ConfigMap you manage (key: config.yaml). Pods do not restart when it changes.
+# existingConfigMap: giskard-wb-ui-config
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# autoscaling:
+#   enabled: true
+#   minReplicas: 2
+#   maxReplicas: 6
+#   targetCPUUtilizationPercentage: 80
+
+# nodeSelector: {}
+# tolerations: []
+# affinity: {}

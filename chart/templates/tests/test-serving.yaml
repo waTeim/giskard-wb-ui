@@ -1,0 +1,59 @@
+# `helm test <release>`: the Service serves the app, and sign-in reaches the identity provider.
+{{- $c := dict }}
+{{- if not .Values.existingConfigMap }}{{ $c = fromYaml (include "giskard-wb-ui.configYaml" .) }}{{ end }}
+{{- $publicUrl := $c.publicUrl | default (include "giskard-wb-ui.publicUrl" .) }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "giskard-wb-ui.fullname" . }}-test-serving"
+  labels:
+    {{- include "giskard-wb-ui.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: check
+      image: {{ .Values.tests.image }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      env:
+        - name: BASE
+          value: "http://{{ include "giskard-wb-ui.fullname" . }}:{{ .Values.service.port }}"
+        - name: ISSUER
+          value: {{ $c.oidc.issuer | default "" | quote }}
+        - name: REDIRECT_URI
+          value: {{ printf "%s/auth/callback" $publicUrl | quote }}
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -e
+          fail() { echo "FAIL: $*"; exit 1; }
+          get() { curl -fsS --max-time 10 "$BASE$1"; }
+          status() { curl -s -o /dev/null --max-time 15 -w '%{http_code}' "$BASE$1"; }
+
+          echo "health";     get /healthz | grep -qx ok || fail "/healthz"
+          echo "index";      get / | grep -q 'id="root"' || fail "/ is not the app"
+          echo "spa route";  get /runs/x | grep -q 'id="root"' || fail "SPA fallback"
+          echo "session";    [ "$(status /auth/session)" = 401 ] || fail "/auth/session without a cookie should be 401"
+
+          # Sign-in start: the server discovered the identity provider and redirects to it.
+          echo "sign-in"
+          code=$(status /auth/login)
+          [ "$code" = 503 ] && fail "/auth/login: the server cannot reach the identity provider at $ISSUER"
+          [ "$code" = 302 ] || fail "/auth/login returned $code"
+          loc=$(curl -s -o /dev/null --max-time 15 -w '%{redirect_url}' "$BASE/auth/login")
+          case "$loc" in "$ISSUER"/*) ;; *) [ -z "$ISSUER" ] || fail "sign-in redirects to $loc, not the issuer $ISSUER";; esac
+          enc=$(printf %s "$REDIRECT_URI" | sed 's/:/%3A/g; s#/#%2F#g')
+          echo "$loc" | grep -q "redirect_uri=$enc" || fail "redirect_uri is not $REDIRECT_URI: $loc"
+          echo "all checks passed"

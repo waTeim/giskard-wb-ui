@@ -1,0 +1,32 @@
+{{- $c := dict }}
+{{- if not .Values.existingConfigMap }}{{ $c = fromYaml (include "giskard-wb-ui.configYaml" .) }}{{ end }}
+{{- $publicUrl := $c.publicUrl | default (include "giskard-wb-ui.publicUrl" .) -}}
+Giskard Workbench UI {{ .Chart.AppVersion }} ({{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }})
+{{- if $publicUrl }}
+
+URL: {{ $publicUrl }}/
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled .Values.ingress.tls.issuer.name }}
+
+cert-manager ({{ .Values.ingress.tls.issuer.kind }} {{ .Values.ingress.tls.issuer.name }}) issues the certificate into
+Secret {{ include "giskard-wb-ui.tlsSecretName" . }}. Check it with:
+  kubectl -n {{ .Release.Namespace }} get certificate {{ include "giskard-wb-ui.tlsSecretName" . }}
+{{- end }}
+
+The client secret is read from Secret {{ .Values.secret.name }} (key {{ .Values.secret.clientSecretKey }}).
+After changing it: kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "giskard-wb-ui.fullname" . }}
+
+Make sure that:
+  - the Keycloak client{{ with $c.oidc }} {{ .clientId }}{{ end }} is confidential (client authentication on, standard flow),
+    with redirect URI {{ $publicUrl | default "<public URL>" }}/auth/callback and post-logout redirect URI {{ $publicUrl | default "<public URL>" }}/
+{{- with $c.oidc }}{{ with .audience }}
+  - its access tokens carry the audience {{ . }} (an Audience mapper)
+{{- end }}{{ end }}
+  - the API's server.cors_allowed_origins lists {{ $publicUrl | default "<public URL>" }}
+{{- if not .Values.ingress.enabled }}
+
+No Ingress. Port-forward to try it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "giskard-wb-ui.fullname" . }} 8080:{{ .Values.service.port }}
+{{- end }}
+
+Check the deployment: helm test -n {{ .Release.Namespace }} {{ .Release.Name }}

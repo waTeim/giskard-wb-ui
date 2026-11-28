@@ -1,0 +1,9 @@
+node_modules
+dist
+*.log
+/config.yaml
+/values.yaml
+dist-server
+.env.local
+/.venv
+/config.mk

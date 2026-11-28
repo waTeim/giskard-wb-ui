@@ -1,0 +1,48 @@
+{{- if .Values.ingress.enabled }}
+{{- $host := required "ingress.host is required when ingress.enabled" .Values.ingress.host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "giskard-wb-ui.fullname" . }}
+  labels:
+    {{- include "giskard-wb-ui.labels" . | nindent 4 }}
+  {{- $issuer := .Values.ingress.tls.issuer }}
+  annotations:
+    {{- with .Values.ingress.proxyBufferSize }}
+    nginx.ingress.kubernetes.io/proxy-buffer-size: {{ . | quote }}
+    {{- end }}
+    {{- if and .Values.ingress.tls.enabled $issuer.name }}
+    {{- if eq $issuer.kind "Issuer" }}
+    cert-manager.io/issuer: {{ $issuer.name | quote }}
+    {{- else if eq $issuer.kind "ClusterIssuer" }}
+    cert-manager.io/cluster-issuer: {{ $issuer.name | quote }}
+    {{- else }}
+    {{- fail "ingress.tls.issuer.kind must be Issuer or ClusterIssuer" }}
+    {{- end }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ include "giskard-wb-ui.tlsSecretName" . }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          # One prefix rule: the server serves index.html for SPA routes.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "giskard-wb-ui.fullname" . }}
+                port:
+                  name: http
+{{- end }}
