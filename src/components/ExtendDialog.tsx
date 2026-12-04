@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, type ExtendInput, type Options, type Run } from '../api';
+import { ApiError, api, minChildTrainer, type ExtendInput, type Options, type Run } from '../api';
 import { keys, useCheckpoints } from '../queries';
 import { Input, SelectField } from './form';
 import { ErrorBox, Segmented } from './ui';
@@ -10,7 +10,7 @@ const LABEL_RE = /^[A-Za-z0-9._-]+$/;
 type Mode = 'continue' | 'fork';
 
 /**
- * Fork or continue a finished run into a new draft (docs/RUN_EXTENSION.md): GET /checkpoints, then
+ * Fork or continue a finished run into a new draft (docs/run_extension.md): GET /checkpoints, then
  * POST /extend, then open the draft in the form for review.
  */
 export function ExtendDialog({ run, options: o, onClose }: { run: Run; options: Options; onClose: () => void }) {
@@ -154,9 +154,9 @@ export function ExtendDialog({ run, options: o, onClose }: { run: Run; options: 
                 <Input label="Max runtime (minutes)" type="number" min={1} max={o.limits.maxRuntimeMinutes} basis="200px" value={maxMin} error={errors.maxMin}
                   placeholder={`Server maximum (${o.limits.maxRuntimeMinutes})`} onChange={setMaxMin} />
               </div>
-              {run.workspace?.mode === 'incremental' && (
-                <p className="dim xs">This run used an incremental workspace, so the new run must too: it keeps this run's results destination, and its trainer must stay <code>giskard_trainer</code> 0.7.1 or newer. It joins this run's clade.</p>
-              )}
+              {run.workspace?.mode === 'incremental' || run.publication?.layout === 'archives' ? (
+                <p className="dim xs">This run {run.publication?.layout === 'archives' ? 'published its checkpoints as indexed archives' : 'used an incremental workspace'}, so the new run must use an incremental workspace too: it keeps this run's results destination, and its trainer must stay <code>giskard_trainer</code> {minChildTrainer(run)} or newer. It joins this run's clade.</p>
+              ) : null}
               <p className="field-warn">The parent's runtime limit is usually too short: allow for {mode === 'fork' ? 'the moving epochs and the Phase C training after them' : 'the remaining epochs'}.</p>
 
               {issues.length > 0 && <div className="summary" role="alert"><strong>The server can't extend this run</strong><ul>{issues.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}

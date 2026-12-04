@@ -227,7 +227,7 @@ function DefinitionTab({ run }: { run: Run }) {
 /** A legacy cache store (before workbench 0.4.3) is the results root's shared `cache`, not one per base. */
 const legacyCache = (w: NonNullable<Run['workspace']>) => !!w.cache && !!w.results && w.cache.replace(/\/$/, '') === `${w.results.replace(/\/$/, '')}/cache`;
 
-/** How the run was staged and published (docs/INCREMENTAL_WORKSPACES.md). */
+/** How the run was staged and published (docs/incremental_workspaces.md). */
 function WorkspaceCard({ run }: { run: Run }) {
   const w = run.workspace;
   if (!w) return null;
@@ -267,6 +267,9 @@ function PublicationCard({ run }: { run: Run }) {
         <dt>Checked</dt><dd><Time iso={p.checkedAt} /></dd>
         {p.clade && <><dt>Clade</dt><dd><Link to={`/runs/${p.clade}`}><code>{p.clade}</code></Link>{p.depth != null && <span className="dim"> · depth {p.depth}{p.depth === 0 ? ' (anchor)' : ''}</span>}</dd></>}
         {p.parent && <><dt>Parent</dt><dd><Link to={`/runs/${p.parent}`}><code>{p.parent}</code></Link></dd></>}
+        {p.layout && <><dt>Layout</dt><dd>{p.layout === 'archives'
+          ? <>Archives <span className="dim">· checkpoints, reports and logs in indexed tar archives; continuing or forking needs <code>giskard_trainer</code> 0.9.0 or newer</span></>
+          : <>Files <span className="dim">· one object per file</span></>}</dd></>}
         {p.exitCode != null && <><dt>Exit code</dt><dd><code className={p.exitCode ? 'err-text' : ''}>{p.exitCode}</code>{p.exitCode === 0 && <span className="dim"> · finished normally</span>}</dd></>}
         {p.base && <><dt>Base</dt><dd><PathText path={p.base} /></dd></>}
         {p.cache && <><dt>Cache</dt><dd><PathText path={p.cache} /></dd></>}

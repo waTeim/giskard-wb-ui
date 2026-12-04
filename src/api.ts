@@ -33,7 +33,7 @@ export interface Execution {
 }
 export interface ResultObject { key: string; path: string; size: number; lastModified?: string; etag?: string }
 export type Trainer = { store?: string; bucket: string; key: string; entrypoint: string };
-/** Set on runs created by POST /extend (see docs/RUN_EXTENSION.md). */
+/** Set on runs created by POST /extend (see docs/run_extension.md). */
 export interface Extension {
   mode: 'fork' | 'continue'; parentRunId: string;
   // fork only: what was forked and the values generated for the child
@@ -72,6 +72,32 @@ export interface Publication {
   lineages?: PublishedLineage[];
   environment?: Environment;
   anchorEnvironment?: Environment;
+  /** 'archives' (giskard_trainer 0.9.0+): checkpoints, reports and logs were published as indexed tar
+   *  archives. Continuing or forking such a run needs trainer 0.9.0 or newer. */
+  layout?: 'files' | 'archives';
+}
+
+/** The trainer a child of `parent` needs at least (docs/incremental_workspaces.md), or null. */
+export function minChildTrainer(parent: Run | undefined): string | null {
+  if (parent?.publication?.layout === 'archives') return '0.9.0';
+  if (parent?.workspace?.mode === 'incremental') return '0.7.1';
+  return null;
+}
+
+/** The version in a `giskard_trainer-X.Y.Z-….whl` file name (PEP 427), or null for another wheel. */
+export function trainerWheelVersion(path: string | undefined): string | null {
+  const m = (path ?? '').split('/').pop()?.match(/^giskard_trainer-(\d+(?:\.\d+)*)/i);
+  return m ? m[1] : null;
+}
+
+/** Compares dotted versions numerically: <0, 0, >0. */
+export function compareVersions(a: string, b: string): number {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
 }
 export interface Run {
   id: string; name: string;
@@ -167,7 +193,7 @@ export interface CladeMember {
   // From the run's extension, for children made by /extend or imported as a child:
   fromEpoch?: number; moreEpochs?: number; artifactLabel?: string; runName?: string;
 }
-/** A family of runs sharing one training history on one base dataset (FRONTEND_BRIEF.md, "Clades"). */
+/** A family of runs sharing one training history on one base dataset (frontend_brief.md, "Clades"). */
 export interface Clade {
   version: 1;
   /** = the anchor's runId */
@@ -186,7 +212,7 @@ export interface Clade {
   cachesUsed: string[];
 }
 
-/** Imports of locally built datasets and runs (see docs/IMPORTS.md). */
+/** Imports of locally built datasets and runs (see docs/imports.md). */
 export type ImportState = 'checking' | 'ready' | 'rejected' | 'transferring' | 'completed' | 'failed';
 export const IMPORT_BUSY: ImportState[] = ['checking', 'transferring'];
 export type ImportKind = 'dataset' | 'run';

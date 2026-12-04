@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, configLayers, type ConfigEntry, type FieldIssue, type Options, type Run, type RunInput, type SavedConfigSummary } from '../api';
+import { ApiError, api, compareVersions, configLayers, minChildTrainer, trainerWheelVersion, type ConfigEntry, type FieldIssue, type Options, type Run, type RunInput, type SavedConfigSummary } from '../api';
 import { applyStatus, isGone, keys, onRunStarted, useConfigChoices, useOptions, useRun, useSavedConfig } from '../queries';
 import { byteSize, convertText, fromText, textError, toText, type TextFormat } from '../configText';
 import { bytes as fmtBytes } from '../format';
@@ -257,11 +257,16 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
-  // A child of an incremental run must stay incremental (docs/INCREMENTAL_WORKSPACES.md).
+  // A child of an incremental run must stay incremental, and a child of an archived one needs trainer
+  // 0.9.0+ (docs/incremental_workspaces.md).
   const parentId = mode === 'edit' ? source?.extension?.parentRunId : undefined;
   const parentRun = useRun(parentId ?? '', { enabled: !!parentId, poll: false });
-  const incrementalChild = parentRun.data?.workspace?.mode === 'incremental';
+  const minTrainer = minChildTrainer(parentRun.data);
+  const incrementalChild = !!minTrainer;
+  const archivedParent = parentRun.data?.publication?.layout === 'archives';
   const destChanged = incrementalChild && !!source?.results.location && f.destination !== source.results.location;
+  const wheelVersion = trainerWheelVersion(f.trainer?.path);
+  const trainerTooOld = !!minTrainer && !!wheelVersion && compareVersions(wheelVersion, minTrainer) < 0;
 
   const isPrefix = f.dsKind === 'prefix';
   const gpu = o.gpus.find(g => g.type === f.gpuType);
@@ -296,10 +301,11 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
       )}
 
       {incrementalChild && (
-        <div className={`notice ${destChanged ? 'warn' : 'neutral'}`} role={destChanged ? 'alert' : 'status'}>
+        <div className={`notice ${destChanged || trainerTooOld ? 'warn' : 'neutral'}`} role={destChanged || trainerTooOld ? 'alert' : 'status'}>
           <span>
-            This draft extends <Link to={`/runs/${parentId}`}>{parentRun.data!.name}</Link>, which used an incremental workspace, so this run must too.
-            Keep a <code>giskard_trainer</code> wheel of 0.7.1 or newer, and the same results destination{destChanged ? '. The destination was changed: from another results location the parent\u2019s provenance doesn\u2019t resolve' : ''}. With an older trainer the run fails when it is started.
+            This draft extends <Link to={`/runs/${parentId}`}>{parentRun.data!.name}</Link>, which {archivedParent ? 'published its checkpoints as indexed archives' : 'used an incremental workspace'}, so this run must use an incremental workspace too.
+            Keep a <code>giskard_trainer</code> wheel of {minTrainer} or newer, and the same results destination{destChanged ? '. The destination was changed: from another results location the parent\u2019s provenance doesn\u2019t resolve' : ''}. With an older trainer the run fails when it is started.
+            {trainerTooOld && <> <strong>The chosen wheel is {wheelVersion}.</strong></>}
           </span>
         </div>
       )}

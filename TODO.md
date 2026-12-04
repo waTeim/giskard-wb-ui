@@ -2,7 +2,7 @@
 
 ## Keep a half-filled run form across re-sign-in
 
-`docs/UI_AUTH.md` §3 asks the UI not to throw away unsaved form input when the session ends. Today,
+`docs/ui_auth.md` §3 asks the UI not to throw away unsaved form input when the session ends. Today,
 when the session can't be renewed, `src/api.ts` calls `signIn()`, which navigates to
 `/auth/login?returnTo=…`, and everything typed into the run form (`src/pages/RunForm.tsx`) is lost.
 

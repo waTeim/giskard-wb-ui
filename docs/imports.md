@@ -1,7 +1,7 @@
 # Imports: bringing locally built datasets and runs into the workbench
 
 Implemented in workbench 0.5.0. Code: `src/giskard_wb_api/imports/`. API and UI: the Imports
-section of [FRONTEND_BRIEF.md](FRONTEND_BRIEF.md).
+section of [frontend_brief.md](frontend_brief.md).
 
 Datasets and runs are often built on a local machine (a Mac) and then continued on Lambda, or the
 other way round. An import moves them into place:
@@ -71,6 +71,34 @@ mc cp <trainer output>/environment.json dsadmin/giskard-staging/t41-p41a/environ
 #   dataset: {bucket: giskard-datasets, prefix: t41-e71f442c/, store: r2}, trainer, config, compute}
 ```
 
+### Packed runs (trainer 0.9.0+)
+
+You can stage the export from `artifact_workspace pack` instead of loose `branches/` and `runs/`
+directories:
+
+```sh
+python -m train.artifact_workspace pack --dataset <run dataset> --run-id p41b --output export/p41b
+mc mirror export/p41b dsadmin/giskard-staging/t41-p41b/      # base files may be left out
+mc cp <trainer output>/environment.json dsadmin/giskard-staging/t41-p41b/environment.json
+```
+
+Its `trainer-artifacts.json` is read and checked:
+- **Fingerprint:** it must be the base's (or the parent's).
+- **Index:** it must be consistent. Each archive lists its members, and each `archiveMembers`
+  entry names an archive that holds it.
+- **Every file is accounted for:** each staged file must be listed, at its listed size. Each
+  listed file must be staged, be in the base or be inherited.
+
+**On commit:**
+- **Verification:** each file is checked against the SHA-256 the packed inventory states. A
+  mismatch fails the commit.
+- **Records:** the run's inventory and provenance keep the archive index.
+- **Discovery:** checkpoints inside archives are found through the index.
+- **Layout:** the run is recorded with `publication.layout: archives`, so continuing it needs
+  trainer 0.9.0 or newer.
+
+A child import, packed or loose, inherits its parent's archives and index.
+
 ## Lifecycle
 
 ```
@@ -131,4 +159,4 @@ The check is fast: it hashes nothing, except for a run file at the same path as 
      publication, and `clades/<anchor>/clade.json`.
 
 The cache store of an imported anchor is its base's own (see
-[INCREMENTAL_WORKSPACES.md](INCREMENTAL_WORKSPACES.md)). A child keeps its parent's.
+[incremental_workspaces.md](incremental_workspaces.md)). A child keeps its parent's.

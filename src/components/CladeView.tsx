@@ -5,7 +5,7 @@ import { isGone, useAllRuns, useClade } from '../queries';
 import { ExtendDialog } from './ExtendDialog';
 import { CopyButton, ErrorBox, StateBadge } from './ui';
 
-/* The Clade tab (FRONTEND_BRIEF.md, "Clades"; docs/INCREMENTAL_WORKSPACES.md). Members come from
+/* The Clade tab (frontend_brief.md, "Clades"; docs/incremental_workspaces.md). Members come from
  * GET /clade. The runs list (already polled elsewhere) supplies what the clade record lacks: each
  * member's origin and environment, and children that haven't finished and published yet. */
 
@@ -70,6 +70,7 @@ function MemberNode({ m, current, run, anchorEnv, onExtend }: {
         {here && <span className="dim xs">this run</span>}
         <StateBadge state={m.state} />
         <span className="tag">{m.mode}</span>
+        {run?.publication?.layout === 'archives' && <span className="tag" title="Published as indexed tar archives; children need giskard_trainer 0.9.0 or newer">archives</span>}
         {run?.origin?.kind === 'import' && <Link className="tag imported" to={`/imports/${run.origin.importId}`} title="Created by an import">imported</Link>}
         {m.mode === 'fork' && m.fromEpoch != null && <span className="dim xs">from epoch {m.fromEpoch}{m.moreEpochs != null ? ` (+${m.moreEpochs})` : ''}</span>}
         {m.artifactLabel && <code className="xs">{m.artifactLabel}</code>}

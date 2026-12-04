@@ -8,7 +8,7 @@ How the workbench runs giskard-trainer 0.7.1 and later. In an incremental worksp
 The trainer does no S3 I/O itself; the job gives it a file-operation executable for that.
 
 Background:
-- [LAMBDA_RUN_REQUIREMENTS.md](LAMBDA_RUN_REQUIREMENTS.md): the requirements.
+- [lambda_run_requirements.md](lambda_run_requirements.md): the requirements.
 - [lambda_workspace.md](lambda_workspace.md): the trainer's side and its file-operation contract.
 
 Code:
@@ -99,7 +99,13 @@ python -m giskard_trainer --base-store <base> --cache-store <cache> --results-st
   - `create` first checks the source file's size and SHA-256. It stores the digest as the
     object's `sha256` metadata, which `stat` returns.
   - `create` never overwrites. A single-part put uses `If-None-Match: *`, which R2 and MinIO
-    both enforce. A multipart upload is checked before and after.
+    both enforce; its success means the call created the object, so no check follows. A
+    multipart upload is checked before and after.
+  - **Warm server (0.5.3).** The trainer calls the executable once per file, one at a time.
+    The job starts `fileops-server.py`, which imports boto3 once and runs each call in a fork
+    on the caller's own stdin/stdout/stderr, passed over a Unix socket. `file-ops` is a
+    stdlib-only client of it. This cuts a call's fixed cost from about 0.25 s to about
+    0.015 s. Without the server, the client runs `s3.py` itself.
   - The reply is `created`, `existing` (same size and digest) or `conflict`.
 - **Exit record.** Before it sends SIGTERM, the job writes `{"stopRequested",
   "runtimeLimitReached"}` to the exit-record file. The trainer copies it into
@@ -144,11 +150,28 @@ When an incremental run reaches a terminal state, the server:
 ## Extending incremental runs
 
 `GET /checkpoints` and `POST /extend` work as described in
-[RUN_EXTENSION.md](RUN_EXTENSION.md). For an incremental parent, the checkpoints come from
+[run_extension.md](run_extension.md). For an incremental parent, the checkpoints come from
 `outputs/provenance.json` rather than from a listing. It includes ancestors' histories, whose
 files live in the ancestors' own outputs. The parent's resolved configs are read from wherever
 its provenance says they are. A parent without `provenance.json` returns
 `409 not_extendable`.
+
+**Archived publications (giskard_trainer 0.9.0+).** The trainer publishes most files as
+indexed tar archives (see [lambda_workspace.md](lambda_workspace.md)):
+- **Checkpoints:** one archive per refresh window, plus a final archive.
+- **Reports:** one archive per lineage.
+- **Logs:** one archive per run segment.
+
+The workbench handles them as follows:
+- **Checkpoint paths stay logical.** Provenance records each archive's members (size, SHA-256
+  and offset) and `archiveMembers` (path → archive). `/checkpoints` lists members by their own
+  paths, without reading a tar, and a fork's `resume_from` names the member. The trainer fetches
+  the archive that holds it.
+- **The layout is recorded.** The run's `publication.layout` is `archives`.
+- **Children need 0.9.0 or newer.** Continuing or forking an archived parent with an older
+  trainer returns `422 not_extendable`.
+- **Older parents still work.** Parents published file by file still work as parents of 0.9.0
+  runs.
 
 ## Seeding a legacy Stage B cache
 
@@ -156,7 +179,7 @@ Datasets sealed before trainer 0.7.2 hold their Stage B cache under its statisti
 `stage_b.bd83cf62….h5` in T40. The trainer looks the cache up by its recipe-keyed verification
 record, `stage_b.<recipe hash>.verified.json`. If that record is in neither the base nor the
 shared cache store, the trainer rebuilds Stage B and every cache keyed on it (V8, V9). See
-[TRAINER_071_CACHE_QUESTIONS.md](TRAINER_071_CACHE_QUESTIONS.md) and
+[trainer_071_cache_questions.md](trainer_071_cache_questions.md) and
 [trainer_cache_answers.md](trainer_cache_answers.md).
 
 To seed the record once per dataset:

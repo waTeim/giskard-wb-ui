@@ -15,7 +15,7 @@ interface SessionInfo {
 let session: SessionInfo | null = null;
 let refreshing: Promise<boolean> | null = null;
 
-/** Validity left at which the token is renewed ahead of a request (docs/UI_AUTH.md: about 60 s). */
+/** Validity left at which the token is renewed ahead of a request (docs/ui_auth.md: about 60 s). */
 const RENEW_BEFORE_MS = 60_000;
 
 async function fetchSession(force: boolean): Promise<SessionInfo | null> {

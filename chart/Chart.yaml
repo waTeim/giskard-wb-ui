@@ -3,6 +3,6 @@ name: giskard-wb-ui
 description: Giskard Workbench UI, a static single-page app served by nginx, exposed through ingress-nginx with a cert-manager certificate.
 type: application
 # Bump on every chart change.
-version: 0.4.1
+version: 0.4.2
 # Matches package.json. The image tag defaults to this unless image.tag is set.
-appVersion: "0.4.0"
+appVersion: "0.5.0"

@@ -25,7 +25,7 @@ The server renews the access token with the refresh token when it is about to ex
   The API compares `iss` character for character, so the pods must reach Keycloak by that public
   hostname, not an internal Service name.
 
-`docs/UI_AUTH.md` is the API's contract for UI clients. It describes a public client. This UI uses a
+`docs/ui_auth.md` is the API's contract for UI clients. It describes a public client. This UI uses a
 confidential one held by its server instead, which the API cannot tell apart: it sees the same
 access tokens. The Keycloak client needs no Web origins entry, because browsers never call
 Keycloak's token endpoint.
@@ -167,7 +167,7 @@ and the 256 KB limit for all inline layers still applies.
 
 ## Extending runs
 
-A finished run's page has **Extend…** (see `docs/RUN_EXTENSION.md`). It reads the run's checkpoints and
+A finished run's page has **Extend…** (see `docs/run_extension.md`). It reads the run's checkpoints and
 offers **Continue** (resume from the newest checkpoint) when there is one, and **Fork** (train on from a
 chosen epoch with more moving-prototype epochs, as a new artifact) when an epoch before the freeze can
 be forked. Compute is prefilled from the parent; give it a longer runtime limit. The new draft opens in
@@ -177,7 +177,7 @@ link to the parent, and a fork or continue tag in the runs list.
 ## Incremental workspaces and clades
 
 Runs of `giskard_trainer` 0.7.1 or newer on a sealed base dataset, with a results location ending in
-`runs/`, use an **incremental workspace** (see `docs/INCREMENTAL_WORKSPACES.md`): the trainer stages its
+`runs/`, use an **incremental workspace** (see `docs/incremental_workspaces.md`): the trainer stages its
 own verified inputs and publishes only the files it created or changed. The server decides when the run
 is submitted. The run's Definition tab then shows:
 
@@ -185,8 +185,10 @@ is submitted. The run's Definition tab then shows:
   the base, results and cache store IDs (noting a legacy shared cache store), the parent run, and
   whether caches are published early.
 - **Publication** (once the run has finished): published, `missing` (it published nothing, so it has
-  no clade and can't be extended) or `invalid`. Then the clade and depth, the exit code, uploads per
-  store, caches reused and built, cache conflicts, the lineages and the environment.
+  no clade and can't be extended) or `invalid`. Then the clade and depth, the layout, the exit code,
+  uploads per store, caches reused and built, cache conflicts, the lineages and the environment. The
+  layout is `archives` for runs of `giskard_trainer` 0.9.0 or newer, which publish checkpoints,
+  reports and logs as indexed tar archives; the clade tree tags those members **archives**.
 
 Runs that have finished and published (`publication.clade`) have a **Clade** tab: the family tree of
 runs that share one training history on one base dataset, rooted at the anchor.
@@ -201,13 +203,15 @@ runs that share one training history on one base dataset, rooted at the anchor.
   the caches used. A table compares every member's lineages by `val_align`.
 - **A child of a full-workspace run** anchors a new clade, and the tab says so.
 
-A child of an incremental run must stay incremental. The Extend dialog says so. Editing such a draft
-shows a notice to keep a 0.7.1+ trainer and the same results destination, and it warns when the
-destination was changed.
+A child of an incremental run must stay incremental, and a child of an archived run needs
+`giskard_trainer` 0.9.0 or newer (the server refuses an older one with `not_extendable`). The Extend
+dialog says so. Editing such a draft shows a notice with the minimum trainer (0.7.1, or 0.9.0 for an
+archived parent) and the same results destination. It warns when the destination was changed, or
+when the chosen wheel's file name (`giskard_trainer-X.Y.Z-….whl`) shows an older version.
 
 ## Imports
 
-**Imports** brings in datasets and runs built on a local machine (see `docs/IMPORTS.md`). It needs
+**Imports** brings in datasets and runs built on a local machine (see `docs/imports.md`). It needs
 staging locations on the server (`storage.staging_locations`); without them the page says imports are
 turned off. Upload the files to a staging location (e.g. with `mc mirror`), then create an import:
 
@@ -217,7 +221,9 @@ turned off. Upload the files to a staging location (e.g. with `mc mirror`), then
   used), or a **child of a run** in the workbench (continue or fork, with the epoch it forked from).
   A child's trainer, configs, assets and compute come from the parent; its assets can be replaced.
   Assets are files the configs name, such as a regime map. The imported run records them, so its
-  continuations inherit them.
+  continuations inherit them. The staged run is either loose `branches/` and `runs/<name>/`
+  directories or, with trainer 0.9.0+, the export of `artifact_workspace pack`. A packed run gets the
+  `archives` layout, so continuing it needs trainer 0.9.0 or newer.
 
 **Check** runs the server's check while the form stays open, and can be used as often as needed.
 Under the form it lists problems, warnings, the files grouped by what happens to them, and the

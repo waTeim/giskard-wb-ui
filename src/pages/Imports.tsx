@@ -316,7 +316,7 @@ function ImportForm({ o }: { o: Options }) {
           options={[{ value: 'dataset', label: 'Dataset' }, { value: 'run', label: 'Run' }]} /></div>
         <p className="dim xs full">{f.kind === 'dataset'
           ? 'A sealed base directory: trainer-artifacts.json and every file it lists. It becomes a new base at <dataset location>/<name>-<id8>/.'
-          : 'A run’s own files (branches/, runs/<name>/) and the trainer’s environment.json. It becomes a finished, published run that can be continued or forked.'}</p>
+          : 'A run’s own files and the trainer’s environment.json: either loose branches/ and runs/<name>/ directories, or the export of artifact_workspace pack (trainer 0.9.0+; base files may be left out). It becomes a finished, published run that can be continued or forked. A packed run is recorded with the archives layout, so continuing it needs trainer 0.9.0 or newer.'}</p>
       </Section>
 
       <Section title="Name" hint={f.kind === 'dataset' ? 'Names the new base folder' : 'The new run’s name'}>

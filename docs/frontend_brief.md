@@ -51,7 +51,7 @@ Redirects to Keycloak. There is no username/password form in the app.
   - When `cancellation.accepted` is false, show `cancellation.error` and offer **Retry abort**.
 - **Extend** (terminal runs, in the header): a dialog that calls `GET /checkpoints`, then
   `POST /extend`, and opens the new draft in the form for review. See
-  [RUN_EXTENSION.md](RUN_EXTENSION.md) for the full behaviour.
+  [run_extension.md](run_extension.md) for the full behaviour.
   - **Continue** is offered when a lineage has `latest`.
   - **Fork** shows a lineage picker (only when there are several) and an epoch picker. Only
     `forkable` epochs are enabled, and `freezeEpoch` is marked. It also asks for "more epochs".
@@ -151,7 +151,7 @@ only signal: badges carry the state's name, and in-progress badges also get an i
   }
   ```
 - **Everything else** (sending tokens, refresh, error handling, CORS limits, presigned links,
-  sign-out, Keycloak and server settings) is in [UI_AUTH.md](UI_AUTH.md), which is the
+  sign-out, Keycloak and server settings) is in [ui_auth.md](ui_auth.md), which is the
   authoritative reference.
 
 ## API
@@ -286,6 +286,9 @@ interface Run {
     lineages?: PublishedLineage[];
     environment?: Environment;        // where this run trained
     anchorEnvironment?: Environment;  // where the clade's anchor trained
+    // 'archives' (giskard_trainer 0.9.0+): checkpoints, reports and logs are published as indexed
+    // tar archives rather than one object per file. Extending such a run needs trainer 0.9.0+.
+    layout?: 'files' | 'archives';
   };
 }
 ```
@@ -297,7 +300,7 @@ A **clade** is a family of runs that share one training history on one base data
 
 The clade's `id` is the anchor's run id. Clades come from incremental runs (trainer 0.7.1+) and
 from imported runs. A run with a full workspace is never in a clade. Background:
-[INCREMENTAL_WORKSPACES.md](INCREMENTAL_WORKSPACES.md).
+[incremental_workspaces.md](incremental_workspaces.md).
 
 **How a run joins a clade:**
 - **As the anchor:** an incremental run started fresh (not from `/extend`), or a run imported
@@ -396,7 +399,7 @@ UI (the Clade tab of a run, and optionally a clade link in the runs list):
 Locally built datasets and runs are uploaded to a staging location
 (`options.stagingLocations`, labeled like the other location lists; empty when imports are
 disabled) and imported from there.
-See [IMPORTS.md](IMPORTS.md).
+See [imports.md](imports.md).
 
 | Method | Path | |
 |---|---|---|
@@ -440,7 +443,7 @@ interface Import {
     files: { path: string; size: number; action: 'transfer' | 'skip' | 'ignore' | 'metadata'; reason?: string }[];
     transfer: { files: number; bytes: number };
     destination?: string; fingerprint?: string;      // dataset imports
-    lineages?: object[];   // run imports: the `lineages` of GET /checkpoints (see RUN_EXTENSION.md)
+    lineages?: object[];   // run imports: the `lineages` of GET /checkpoints (see run_extension.md)
   };
   transfer?: { startedAt: string; files: number; bytes: number; doneFiles: number; doneBytes: number;
                currentFileBytes?: number; finishedAt?: string; error?: string };
