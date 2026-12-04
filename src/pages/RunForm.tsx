@@ -6,6 +6,7 @@ import { applyStatus, isGone, keys, onRunStarted, useConfigChoices, useOptions, 
 import { byteSize, convertText, fromText, textError, toText, type TextFormat } from '../configText';
 import { bytes as fmtBytes } from '../format';
 import { CodeEditor } from '../components/CodeEditor';
+import { FileLoader, readConfigFile, useFileDrop } from '../components/FileLoader';
 import { PathField, type Pick } from '../components/Browse';
 import { Input, Section, SelectField } from '../components/form';
 import { ErrorBox, NotFound, Segmented, Time, useToast } from '../components/ui';
@@ -13,7 +14,7 @@ import { ErrorBox, NotFound, Segmented, Time, useToast } from '../components/ui'
 type Mode = 'create' | 'edit';
 type LayerKind = TextFormat | 'object' | 'saved';
 /** One config layer. Text, object and saved-config fields are all kept, so switching type and back loses nothing. */
-interface Layer { uid: number; kind: LayerKind; text: string; object: Pick | null; configId: string; fresh?: boolean }
+export interface Layer { uid: number; kind: LayerKind; text: string; object: Pick | null; configId: string; fresh?: boolean }
 interface Asset { uid: number; file: Pick | null }
 interface Form {
   name: string;
@@ -28,7 +29,7 @@ interface Form {
  * `trainer`, `dataset`, `config.<i>` (value, object or saved config), `assets.<i>`;
  * `configTotal` is the shared size limit.
  */
-type Errors = Record<string, string>;
+export type Errors = Record<string, string>;
 
 // Inline layers are edited as YAML only. JSON layers from existing runs open converted to YAML.
 const KIND_OPTIONS: { value: LayerKind; label: string }[] = [
@@ -36,21 +37,21 @@ const KIND_OPTIONS: { value: LayerKind; label: string }[] = [
 ];
 
 let nextUid = 1;
-const uid = () => nextUid++;
-const isText = (l: Layer) => l.kind === 'json' || l.kind === 'yaml';
-const inlineBytes = (layers: Layer[]) => layers.filter(isText).reduce((n, l) => n + byteSize(l.text), 0);
+export const uid = () => nextUid++;
+export const isText = (l: Layer) => l.kind === 'json' || l.kind === 'yaml';
+export const inlineBytes = (layers: Layer[]) => layers.filter(isText).reduce((n, l) => n + byteSize(l.text), 0);
 const baseName = (key: string) => key.split('/').pop() ?? key;
 const pickOf = (r: { store?: string; bucket: string }, path: string): Pick => ({ store: r.store, bucket: r.bucket, path });
 const ref = (p: Pick) => ({ ...(p.store ? { store: p.store } : {}), bucket: p.bucket });
 
-function layerFrom(e: ConfigEntry): Layer {
+export function layerFrom(e: ConfigEntry): Layer {
   const base = { uid: uid(), text: '{}', object: null, configId: '' };
   if ('configId' in e) return { ...base, kind: 'saved', configId: e.configId };
   if ('object' in e) return { ...base, kind: 'object', object: pickOf(e.object, e.object.key) };
   return { ...base, kind: 'yaml', text: e.format === 'json' ? convertText('json', 'yaml', toText('json', e.value)) : e.value };
 }
 
-function layerTo(l: Layer): ConfigEntry {
+export function layerTo(l: Layer): ConfigEntry {
   if (l.kind === 'saved') return { configId: l.configId };
   if (l.kind === 'object') return { object: { ...ref(l.object!), key: l.object!.path } };
   return l.kind === 'json' ? { format: 'json', value: JSON.parse(l.text) as object } : { format: 'yaml', value: l.text };
@@ -256,6 +257,12 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
 
+  // A child of an incremental run must stay incremental (docs/INCREMENTAL_WORKSPACES.md).
+  const parentId = mode === 'edit' ? source?.extension?.parentRunId : undefined;
+  const parentRun = useRun(parentId ?? '', { enabled: !!parentId, poll: false });
+  const incrementalChild = parentRun.data?.workspace?.mode === 'incremental';
+  const destChanged = incrementalChild && !!source?.results.location && f.destination !== source.results.location;
+
   const isPrefix = f.dsKind === 'prefix';
   const gpu = o.gpus.find(g => g.type === f.gpuType);
   const dest = o.resultsLocations.find(l => l.id === f.destination);
@@ -285,6 +292,15 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
             <button type="button" className="btn sm" onClick={loadTheirs}>Load their version</button>
             <button type="button" className="btn sm" onClick={() => setOverwrite(latest.updatedAt)}>Keep mine</button>
           </div>
+        </div>
+      )}
+
+      {incrementalChild && (
+        <div className={`notice ${destChanged ? 'warn' : 'neutral'}`} role={destChanged ? 'alert' : 'status'}>
+          <span>
+            This draft extends <Link to={`/runs/${parentId}`}>{parentRun.data!.name}</Link>, which used an incremental workspace, so this run must too.
+            Keep a <code>giskard_trainer</code> wheel of 0.7.1 or newer, and the same results destination{destChanged ? '. The destination was changed: from another results location the parent\u2019s provenance doesn\u2019t resolve' : ''}. With an older trainer the run fails when it is started.
+          </span>
         </div>
       )}
 
@@ -383,15 +399,27 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
   );
 }
 
-function LayerCard({ layer: l, index: i, count, errors, choices, options, onChange, onKind, onMove, onRemove }: {
+export function LayerCard({ layer: l, index: i, count, errors, choices, options, onChange, onKind, onMove, onRemove }: {
   layer: Layer; index: number; count: number; errors: Errors; choices: ReturnType<typeof useConfigChoices>; options: Options;
   onChange: (patch: Partial<Layer>) => void; onKind: (k: LayerKind) => void; onMove: (d: -1 | 1) => void; onRemove: () => void;
 }) {
   const err = errors[`config.${i}`];
   // A just-added layer starts empty; its parse error shows once it is edited (or on save).
   const live = isText(l) && !l.fresh ? textError(l.kind as TextFormat, l.text) : null;
+  // Loading a file replaces this layer's text (as YAML); the last load can be undone.
+  const [loaded, setLoaded] = useState<{ file: string; converted: boolean; prev: { kind: Layer['kind']; text: string; fresh?: boolean } } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadFile = async (file: File) => {
+    setLoadError(null);
+    try {
+      const r = await readConfigFile(file);
+      setLoaded({ file: file.name, converted: r.converted, prev: { kind: l.kind, text: l.text, fresh: l.fresh } });
+      onChange({ kind: 'yaml', text: r.text, fresh: false });
+    } catch (e) { setLoadError((e as Error).message); }
+  };
+  const drop = useFileDrop(f => { if (isText(l)) loadFile(f); });
   return (
-    <div className="layer">
+    <div className={`layer${drop.over && isText(l) ? ' drop over' : ''}`} {...drop.props}>
       <div className="layer-head">
         <span className="num">{i + 1}</span>
         <span className="role">{count === 1 ? '' : i === 0 ? 'base' : `override ${i}`}</span>
@@ -406,7 +434,17 @@ function LayerCard({ layer: l, index: i, count, errors, choices, options, onChan
       <div className="layer-body">
         {isText(l) && (
           <>
-            <CodeEditor label={`Config layer ${i + 1}`} language={l.kind as TextFormat} value={l.text} invalid={!!(live || err)} onChange={text => onChange({ text, fresh: false })} />
+            <div className="row">
+              <FileLoader onLoad={loadFile} />
+              {loaded && !loadError && (
+                <span className="dim xs">
+                  Loaded <code>{loaded.file}</code>{loaded.converted ? ', converted from JSON to YAML' : ''}.{' '}
+                  <button type="button" className="link" onClick={() => { onChange(loaded.prev); setLoaded(null); }}>Undo</button>
+                </span>
+              )}
+              {loadError && <span className="field-error" role="alert">{loadError}</span>}
+            </div>
+            <CodeEditor label={`Config layer ${i + 1}`} language={l.kind as TextFormat} value={l.text} invalid={!!(live || err)} onChange={text => { setLoaded(null); onChange({ text, fresh: false }); }} />
             {(live || err) && <p className="field-error mono" role="alert">{live ?? err}</p>}
             <SaveToLibrary layer={l} disabled={!!textError(l.kind as TextFormat, l.text)} onSaved={configId => onChange({ kind: 'saved', configId })} />
           </>

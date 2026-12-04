@@ -28,3 +28,11 @@ export function bytes(n: number): string {
 export function middle(s: string, max = 48): string {
   return s.length <= max ? s : `${s.slice(0, Math.ceil(max / 2) - 1)}…${s.slice(-Math.floor(max / 2))}`;
 }
+
+/** A short text for a value of unknown shape (environment entries, cache lists). */
+export function brief(v: unknown): string {
+  if (v == null) return '—';
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.map(brief).join(', ');
+  return JSON.stringify(v);
+}

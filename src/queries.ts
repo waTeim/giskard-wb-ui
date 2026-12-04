@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ApiError, api, isActive, type BrowseKind, type Results, type Run, type RunStatus } from './api';
+import { ApiError, IMPORT_BUSY, api, isActive, isTerminal, type BrowseKind, type Import, type Results, type Run, type RunStatus } from './api';
 import { useToast } from './components/ui';
 
 // Polling pauses while the browser tab is hidden: TanStack Query's
@@ -14,6 +14,10 @@ export const keys = {
   results: (id: string) => ['run', id, 'results'] as const,
   configs: (p?: object) => (p ? ['configs', p] : ['configs']) as readonly unknown[],
   config: (id: string) => ['config', id] as const,
+  checkpoints: (id: string) => ['run', id, 'checkpoints'] as const,
+  clade: (id: string) => ['run', id, 'clade'] as const,
+  imports: () => ['imports'] as const,
+  import: (id: string) => ['import', id] as const,
 };
 
 /** GPUs, locations, destinations and limits. Fetched once per session. */
@@ -198,4 +202,67 @@ export function useCollect(id: string) {
     // 409: another client is already collecting. Just pick up its listing.
     onError: e => { if (e instanceof ApiError && e.status === 409) qc.invalidateQueries({ queryKey: keys.results(id) }); },
   });
+}
+
+/** A finished run's training histories and resumable checkpoints, for the Extend dialog and imports. */
+export function useCheckpoints(id: string, enabled = true) {
+  return useQuery({ queryKey: keys.checkpoints(id), queryFn: () => api.checkpoints(id), enabled: enabled && !!id, staleTime: 60_000, retry: false });
+}
+
+/** Finished runs only, for parent pickers: extend and child imports need a terminal parent. */
+export function useFinishedRuns() {
+  const q = useAllRuns(false);
+  return { ...q, runs: (q.data?.runs ?? []).filter(r => isTerminal(r.execution.state)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
+}
+
+const importBusy = (i?: Import) => !!i && IMPORT_BUSY.includes(i.state);
+
+/** Imports, newest first (one page of 200). Every 3 s while any is checking or transferring, otherwise 30 s. */
+export function useImports() {
+  return useQuery({
+    queryKey: keys.imports(),
+    queryFn: () => api.listImports({ limit: 200, offset: 0 }),
+    placeholderData: keepPreviousData,
+    refetchInterval: q => (q.state.data?.imports.some(importBusy) ? 3000 : 30_000),
+  });
+}
+
+/** One import. Every 2 s while checking or transferring (progress), otherwise every 15 s. */
+export function useImport(id: string) {
+  return useQuery({
+    queryKey: keys.import(id),
+    queryFn: () => api.getImport(id),
+    enabled: !!id,
+    refetchInterval: q => (isGone(q.state.error) ? false : importBusy(q.state.data) ? 2000 : 15_000),
+  });
+}
+
+/** check / commit / delete. 409 or 404 mean another client acted first: refetch and say so. */
+export function useImportAction(id: string) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async (action: 'check' | 'commit' | 'delete') => {
+      if (action === 'check') return api.checkImport(id);
+      if (action === 'commit') return api.commitImport(id);
+      try { await api.deleteImport(id); } catch (e) { if (!isGone(e)) throw e; }
+    },
+    onSuccess: (_, action) => {
+      if (action === 'delete') qc.removeQueries({ queryKey: keys.import(id) });
+      else qc.invalidateQueries({ queryKey: keys.import(id) });
+      qc.invalidateQueries({ queryKey: keys.imports() });
+    },
+    onError: e => {
+      if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
+        toast(e.status === 404 ? 'This import was deleted by another client' : `${e.message}. Showing its current state.`);
+        qc.invalidateQueries({ queryKey: keys.import(id) });
+      }
+    },
+  });
+}
+
+/** The run's clade (family tree). Fetched each time the tab opens; no polling (the Clade tab refetches
+ *  when a child run finishes). */
+export function useClade(id: string, enabled = true) {
+  return useQuery({ queryKey: keys.clade(id), queryFn: () => api.clade(id), enabled: enabled && !!id, refetchOnMount: 'always' });
 }

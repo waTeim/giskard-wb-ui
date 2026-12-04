@@ -158,6 +158,76 @@ plain entry, several as a list; the 256 KB limit covers all inline layers togeth
 Saved configs are managed under **Configs**. A config locks when the first run using it starts; locked
 configs are read-only and offer **Copy to edit**. An inline layer can be saved to the library from the
 run form. The UI refetches unlocked configs every 15 s, so locks and edits by other clients show up.
+In the config editor, **Load from file…** (or dropping a file on the editor) replaces the value with a
+local `.yaml`, `.yml` or `.json` file of up to 1 MB. JSON is converted to YAML, and YAML is kept as
+written, comments included. An empty name is filled from the file name. Nothing is saved until you
+press **Save config**, and **Undo** restores the previous text. Inline layers in the run form (and in
+a run import) have the same **Load from file…** and drop support. A load replaces that layer's text,
+and the 256 KB limit for all inline layers still applies.
+
+## Extending runs
+
+A finished run's page has **Extend…** (see `docs/RUN_EXTENSION.md`). It reads the run's checkpoints and
+offers **Continue** (resume from the newest checkpoint) when there is one, and **Fork** (train on from a
+chosen epoch with more moving-prototype epochs, as a new artifact) when an epoch before the freeze can
+be forked. Compute is prefilled from the parent; give it a longer runtime limit. The new draft opens in
+the run form for review. Extended runs show "Fork of … at epoch E (+N)" or "Continuation of …" with a
+link to the parent, and a fork or continue tag in the runs list.
+
+## Incremental workspaces and clades
+
+Runs of `giskard_trainer` 0.7.1 or newer on a sealed base dataset, with a results location ending in
+`runs/`, use an **incremental workspace** (see `docs/INCREMENTAL_WORKSPACES.md`): the trainer stages its
+own verified inputs and publishes only the files it created or changed. The server decides when the run
+is submitted. The run's Definition tab then shows:
+
+- **Workspace:** the mode, and for a full workspace the reason it wasn't incremental. It also shows
+  the base, results and cache store IDs (noting a legacy shared cache store), the parent run, and
+  whether caches are published early.
+- **Publication** (once the run has finished): published, `missing` (it published nothing, so it has
+  no clade and can't be extended) or `invalid`. Then the clade and depth, the exit code, uploads per
+  store, caches reused and built, cache conflicts, the lineages and the environment.
+
+Runs that have finished and published (`publication.clade`) have a **Clade** tab: the family tree of
+runs that share one training history on one base dataset, rooted at the anchor.
+- **Each member** shows its state, mode (anchor, fork with "from epoch E (+N)", continue, derived),
+  and lineages (label, freeze epoch, `val_align`). It also shows an **imported** badge, a warning
+  for a taxonomy status other than `pass`, and a warning when it trained in a different environment
+  from the anchor (backend, torch, numpy or CUDA, e.g. a run imported from a Mac). Each member has
+  **Open** and **Extend…**.
+- **Children not yet published** (drafts, running, or ended without publishing) appear dashed under
+  their parent. The tab refetches the clade when one of them finishes; it doesn't poll.
+- **The header** shows the anchor, the base, the dataset fingerprint, the anchor's environment, and
+  the caches used. A table compares every member's lineages by `val_align`.
+- **A child of a full-workspace run** anchors a new clade, and the tab says so.
+
+A child of an incremental run must stay incremental. The Extend dialog says so. Editing such a draft
+shows a notice to keep a 0.7.1+ trainer and the same results destination, and it warns when the
+destination was changed.
+
+## Imports
+
+**Imports** brings in datasets and runs built on a local machine (see `docs/IMPORTS.md`). It needs
+staging locations on the server (`storage.staging_locations`); without them the page says imports are
+turned off. Upload the files to a staging location (e.g. with `mc mirror`), then create an import:
+
+- **Dataset:** a sealed base directory. Choose the staged folder and the dataset location; it becomes
+  `<location>/<name>-<id8>/`.
+- **Run:** either a **new clade** on a base dataset (with the trainer, configs, assets and compute it
+  used), or a **child of a run** in the workbench (continue or fork, with the epoch it forked from).
+  A child's trainer, configs, assets and compute come from the parent; its assets can be replaced.
+  Assets are files the configs name, such as a regime map. The imported run records them, so its
+  continuations inherit them.
+
+**Check** runs the server's check while the form stays open, and can be used as often as needed.
+Under the form it lists problems, warnings, the files grouped by what happens to them, and the
+lineages found. Fix the form or the staged files and check again. Imports can't be edited, so a check
+after a form change replaces the previous attempt with a new import; with an unchanged form it checks
+the staged files again. Once a check passes, the import's page opens. A failed attempt is deleted
+when you leave the form. On the import's page, **Commit** transfers the files, with a progress bar,
+and **Commit** again resumes a failed transfer. **Check again** there after changing the staged
+files. **Delete** forgets the import; the staged objects stay. A completed import
+links to the run or dataset it created, and an imported run shows an **Imported** badge linking back.
 
 ## Storage picker
 
@@ -189,7 +259,9 @@ Commit the `package-lock.json` that `npm install` creates; the image build then 
     src/api.ts         types and HTTP client (bearer token, one renewal on 401)
     src/auth.ts        session from /auth/session; access token in memory only
     src/queries.ts     fetching and polling rules
-    src/pages/         runs list, run detail (definition, logs, results), run form, configs
+    src/pages/         runs list, run detail (definition, logs, results), run form, configs, imports
+    src/components/ExtendDialog.tsx  fork / continue a finished run
+    src/components/CladeView.tsx     the Clade tab (family tree)
     src/configText.ts  JSON/YAML validation and conversion for config layers
     src/components/    badges, paths, confirmations, CodeMirror editor
     src/styles.css     theme tokens (light and dark) and component styles

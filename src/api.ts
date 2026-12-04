@@ -32,16 +32,64 @@ export interface Execution {
   cancellation?: Cancellation;
 }
 export interface ResultObject { key: string; path: string; size: number; lastModified?: string; etag?: string }
+export type Trainer = { store?: string; bucket: string; key: string; entrypoint: string };
+/** Set on runs created by POST /extend (see docs/RUN_EXTENSION.md). */
+export interface Extension {
+  mode: 'fork' | 'continue'; parentRunId: string;
+  // fork only: what was forked and the values generated for the child
+  parentArtifactLabel?: string; checkpoint?: string; fromEpoch?: number; moreEpochs?: number;
+  artifactLabel?: string; runName?: string; minMovingEpochs?: number; maxMovingEpochs?: number; epochs?: number;
+}
+export interface Workspace { mode: 'full' | 'incremental'; reason?: string; base?: string; cache?: string; results?: string; parentRun?: string; publishCachesEarly?: boolean }
+/** As the trainer records it; any field may be null. */
+export interface Environment {
+  python?: string | null; torch?: string | null; numpy?: string | null; h5py?: string | null; trainer?: string | null;
+  /** 'cuda', 'cuda:0', 'mps', 'cpu' */
+  backend?: string | null;
+  cuda?: string | null; cpu?: string | null; gpu?: string | null; driver?: string | null;
+}
+/** One training history a run wrote, from its brancher summary. */
+export interface PublishedLineage {
+  label: string | null; summary: string; freezeEpoch: number | null;
+  /** Final validation alignment loss (lower is better). */
+  val_align: number | null;
+  /** e.g. 'pass'; anything else is worth a warning. */
+  taxonomyLineageStatus: string | null;
+}
+export type UploadCategory = 'inherited' | 'runArtifact' | 'newCache' | 'reusedCache' | 'unknown';
+/** Set when an incremental run has finished (or was imported). 'missing': it ended without publishing;
+ *  'invalid': its provenance.json couldn't be read (`error`). The rest only when 'published'. */
+export interface Publication {
+  state: 'published' | 'missing' | 'invalid'; checkedAt: string; error?: string;
+  /** The clade's id = its anchor's run id. */
+  clade?: string;
+  /** The run it continued or forked from; null for the anchor. */
+  parent?: string | null;
+  depth?: number; exitCode?: number;
+  datasetFingerprint?: string; base?: string; cache?: string;
+  uploaded?: Partial<Record<UploadCategory, { objects: number; bytes: number }>>;
+  caches?: { hit: string[]; built: string[] }; cacheConflicts?: string[];
+  lineages?: PublishedLineage[];
+  environment?: Environment;
+  anchorEnvironment?: Environment;
+}
 export interface Run {
   id: string; name: string;
   owner: { issuer: string; subject: string; name?: string };
   createdAt: string; updatedAt: string;
-  trainer: { store?: string; bucket: string; key: string; entrypoint: string };
+  trainer: Trainer;
   dataset: Dataset; config: RunConfig; assets?: Location[]; compute: Compute;
   /** `location` is the id of the results destination it was saved to. */
   results: { store?: string; bucket: string; prefix: string; location?: string };
   execution: Execution;
   resultsListing: { collecting: boolean; collectedAt?: string; truncated: boolean; error?: string; objects: ResultObject[] };
+  extension?: Extension;
+  /** Set on runs created by an import: never submitted to SkyPilot, state `succeeded`. */
+  origin?: { kind: 'import'; importId: string };
+  /** Set when submitted: how inputs are staged and outputs saved. */
+  workspace?: Workspace;
+  /** Set when an incremental run has finished: its published provenance. */
+  publication?: Publication;
 }
 export interface RunStatus extends Execution { id: string; statusUncertain: boolean }
 export interface Results {
@@ -59,13 +107,15 @@ export interface RunInput {
 
 /** An approved place in storage, from /api/options. */
 export interface StorageLocation { id: string; label: string; description?: string; store: string; bucket: string; prefix: string }
-export type BrowseKind = 'trainer' | 'dataset' | 'config';
+export type BrowseKind = 'trainer' | 'dataset' | 'config' | 'staging';
 /** Dropdown data. Fetched once per session. */
 export interface Options {
   gpus: { type: string; label: string; counts: number[] }[];
   stores: { name: string; label: string; default?: boolean }[];
   trainerLocations: StorageLocation[]; datasetLocations: StorageLocation[]; configLocations: StorageLocation[];
   resultsLocations: (StorageLocation & { default?: boolean })[];
+  /** Where local datasets and runs are uploaded for import. Empty (or absent) when imports are disabled. */
+  stagingLocations?: StorageLocation[];
   limits: { maxRuntimeMinutes: number; maxInlineConfigBytes: number; maxConfigs: number; maxAssets: number };
   defaults: { entrypoint: string };
 }
@@ -91,6 +141,92 @@ export interface SavedConfigSummary {
 export interface SavedConfig extends SavedConfigSummary { value: object | string }
 export interface SavedConfigInput { name: string; description?: string; format: 'json' | 'yaml'; value: object | string }
 export interface ConfigList { configs: SavedConfigSummary[]; total: number; limit: number; offset: number }
+
+/** One training history in a run's outputs, from GET /checkpoints (or an import's check). */
+export interface Lineage {
+  checkpointDir: string; artifactLabel?: string; runName?: string;
+  epochs?: number; minMovingEpochs?: number; maxMovingEpochs?: number; freezeEpoch?: number;
+  latest?: { path: string; size: number };
+  checkpoints: { epoch: number; path: string; size: number; forkable: boolean }[];
+}
+export interface Checkpoints { runId: string; dataset: { store?: string; bucket: string; prefix: string }; lineages: Lineage[] }
+export type ExtendInput =
+  | { mode: 'fork'; fromEpoch: number; moreEpochs: number; lineage?: string; maxMovingEpochs?: number; artifactLabel?: string; runName?: string; name?: string; compute?: Compute }
+  | { mode: 'continue'; name?: string; compute?: Compute };
+
+export interface CladeMember {
+  runId: string; name: string;
+  /** runId of the member it came from; null for the anchor. */
+  parent: string | null;
+  depth: number;
+  /** 'derived': a child with no extension record. */
+  mode: 'anchor' | 'fork' | 'continue' | 'derived';
+  state: RunState;
+  exitCode: number | null;
+  lineages: PublishedLineage[];
+  // From the run's extension, for children made by /extend or imported as a child:
+  fromEpoch?: number; moreEpochs?: number; artifactLabel?: string; runName?: string;
+}
+/** A family of runs sharing one training history on one base dataset (FRONTEND_BRIEF.md, "Clades"). */
+export interface Clade {
+  version: 1;
+  /** = the anchor's runId */
+  id: string;
+  /** the anchor's run name */
+  name: string | null;
+  datasetFingerprint: string;
+  /** store id of the base dataset, e.g. 'r2:giskard-datasets/t41-e71f442c' */
+  base: string;
+  cache: string;
+  /** the anchor's */
+  environment: Environment | null;
+  /** anchor first, then by depth, then by creation time */
+  members: CladeMember[];
+  /** context-cache file names any member hit or built */
+  cachesUsed: string[];
+}
+
+/** Imports of locally built datasets and runs (see docs/IMPORTS.md). */
+export type ImportState = 'checking' | 'ready' | 'rejected' | 'transferring' | 'completed' | 'failed';
+export const IMPORT_BUSY: ImportState[] = ['checking', 'transferring'];
+export type ImportKind = 'dataset' | 'run';
+export type FileAction = 'transfer' | 'skip' | 'ignore' | 'metadata';
+export interface ImportInput {
+  kind: ImportKind;
+  name: string;
+  /** `prefix` is the folder's full key prefix; `location` a stagingLocations id. */
+  staging: { prefix: string; location?: string; store?: string; bucket?: string };
+  /** dataset: a datasetLocations id; run: a resultsLocations id. */
+  destination?: string;
+  // run only. A new clade: dataset + trainer + config + compute. A child: parentRunId and extension.
+  dataset?: { bucket: string; prefix: string; store?: string };
+  parentRunId?: string;
+  extension?: { mode: 'fork' | 'continue'; fromEpoch?: number; artifactLabel?: string };
+  trainer?: Trainer; config?: RunConfig; compute?: Compute;
+  /** Files the configs refer to by base name (e.g. a regime map). A child defaults to its parent's. */
+  assets?: Location[];
+}
+export interface Import {
+  id: string; kind: ImportKind; name: string;
+  owner: { issuer: string; subject: string; name?: string };
+  createdAt: string; updatedAt: string;
+  state: ImportState;
+  staging: { store: string; bucket: string; prefix: string };
+  destination?: { store: string; bucket: string; prefix: string };
+  /** The run the import will create (its id is fixed at creation). */
+  run?: { id: string; name: string; parentRunId?: string; extension?: Extension; trainer: Trainer; dataset: Dataset; config: RunConfig; compute: Compute; assets?: Location[]; results: Run['results'] };
+  check?: {
+    checkedAt?: string;
+    problems: string[]; warnings: string[];
+    files: { path: string; size: number; action: FileAction; reason?: string }[];
+    transfer: { files: number; bytes: number };
+    destination?: string; fingerprint?: string;
+    lineages?: Lineage[];
+  };
+  transfer?: { startedAt: string; files: number; bytes: number; doneFiles: number; doneBytes: number; currentFileBytes?: number; finishedAt?: string; error?: string };
+  result?: { runId: string } | { dataset: { store: string; bucket: string; prefix: string } };
+}
+export interface ImportList { imports: Import[]; total: number; limit: number; offset: number }
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
@@ -129,6 +265,7 @@ async function request<T>(method: string, path: string, body?: unknown, retried 
 }
 
 const run = (id: string) => `/api/runs/${encodeURIComponent(id)}`;
+const imp = (id: string) => `/api/imports/${encodeURIComponent(id)}`;
 const cfg = (id: string) => `/api/configs/${encodeURIComponent(id)}`;
 
 export const api = {
@@ -145,6 +282,18 @@ export const api = {
   logs: (id: string, tail: number) => request<Logs>('GET', `${run(id)}/logs?tail=${tail}`),
   collect: (id: string) => request<CollectResult>('POST', `${run(id)}/collect`),
   results: (id: string) => request<Results>('GET', `${run(id)}/results`),
+  /** Terminal runs only (409 otherwise). */
+  checkpoints: (id: string) => request<Checkpoints>('GET', `${run(id)}/checkpoints`),
+  /** The clade a finished incremental run belongs to. 404 when it has none. */
+  clade: (id: string) => request<Clade>('GET', `${run(id)}/clade`),
+  /** A new draft that forks or continues the run. 422 not_extendable with the reason in details. */
+  extend: (id: string, body: ExtendInput) => request<Run>('POST', `${run(id)}/extend`, body),
+  listImports: (p: { limit: number; offset: number }) => request<ImportList>('GET', `/api/imports?limit=${p.limit}&offset=${p.offset}`),
+  createImport: (body: ImportInput) => request<Import>('POST', '/api/imports', body),
+  getImport: (id: string) => request<Import>('GET', imp(id)),
+  checkImport: (id: string) => request<unknown>('POST', `${imp(id)}/check`),
+  commitImport: (id: string) => request<unknown>('POST', `${imp(id)}/commit`),
+  deleteImport: (id: string) => request<void>('DELETE', imp(id)),
   listConfigs: (p: { limit: number; offset: number; mine: boolean }) =>
     request<ConfigList>('GET', `/api/configs?limit=${p.limit}&offset=${p.offset}${p.mine ? '&mine=true' : ''}`),
   createConfig: (body: SavedConfigInput) => request<SavedConfig>('POST', '/api/configs', body),

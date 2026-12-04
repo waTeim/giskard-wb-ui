@@ -6,6 +6,7 @@ import { isGone, keys, useConfigs, useSavedConfig } from '../queries';
 import { convertText, fromText, textError, toText, type TextFormat } from '../configText';
 import { absTime } from '../format';
 import { CodeEditor } from '../components/CodeEditor';
+import { FileLoader, fileStem, readConfigFile, useFileDrop } from '../components/FileLoader';
 import { Input, Section } from '../components/form';
 import { CopyButton, ErrorBox, NotFound, Segmented, Time, useToast } from '../components/ui';
 
@@ -113,6 +114,24 @@ function ConfigEditor({ source, latest, gone }: { source?: SavedConfig; latest?:
   const changedElsewhere = !!source && !!latest && !locked && !busy && latest.updatedAt !== base && overwrite !== latest.updatedAt;
 
   const edit = (fn: () => void) => { fn(); setDirty(true); setErrors({}); setFormError(null); };
+  // The last file load, so it can be undone.
+  const [loaded, setLoaded] = useState<{ file: string; converted: boolean; prevText: string; prevName: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadFile = async (file: File) => {
+    setLoadError(null);
+    try {
+      const r = await readConfigFile(file);
+      const prev = { prevText: text, prevName: name };
+      edit(() => { setText(r.text); if (!name.trim()) setName(fileStem(file.name)); });
+      setLoaded({ file: file.name, converted: r.converted, ...prev });
+    } catch (e) { setLoadError((e as Error).message); }
+  };
+  const drop = useFileDrop(f => { loadFile(f); });
+  const undoLoad = () => {
+    if (!loaded) return;
+    edit(() => { setText(loaded.prevText); setName(loaded.prevName); });
+    setLoaded(null);
+  };
   const loadTheirs = () => {
     if (!latest) return;
     setName(latest.name); setDescription(latest.description ?? ''); setText(yamlText(latest));
@@ -241,9 +260,19 @@ function ConfigEditor({ source, latest, gone }: { source?: SavedConfig; latest?:
             <Input label="Name" sans basis="100%" value={name} error={errors.name} placeholder="sentiment baseline" onChange={v => edit(() => setName(v))} />
             <Input label="Description (optional)" sans basis="100%" value={description} error={errors.description} placeholder="What it is for" onChange={v => edit(() => setDescription(v))} />
           </Section>
-          <Section title="Value" hint="A YAML mapping">
-            <div className="full">
-              <CodeEditor label="Config value" language={format} value={text} invalid={!!(liveErr || errors.value)} onChange={v => edit(() => setText(v))} />
+          <Section title="Value" hint="A YAML mapping. Load or drop a .yaml or .json file">
+            <div className={`full drop${drop.over ? ' over' : ''}`} {...drop.props}>
+              <div className="row load-row">
+                <FileLoader onLoad={loadFile} />
+                {loaded && !loadError && (
+                  <span className="dim xs">
+                    Loaded <code>{loaded.file}</code>{loaded.converted ? ', converted from JSON to YAML' : ''}. Not saved yet.{' '}
+                    <button type="button" className="link" onClick={undoLoad}>Undo</button>
+                  </span>
+                )}
+                {loadError && <span className="field-error" role="alert">{loadError}</span>}
+              </div>
+              <CodeEditor label="Config value" language={format} value={text} invalid={!!(liveErr || errors.value)} onChange={v => { setLoaded(null); edit(() => setText(v)); }} />
               {(liveErr || errors.value) && <p className="field-error mono" role="alert">{liveErr ?? errors.value}</p>}
             </div>
           </Section>

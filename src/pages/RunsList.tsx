@@ -133,7 +133,7 @@ function Row({ run: r, fresh, onOpen }: { run: Run; fresh: boolean; onOpen: () =
   const e = r.execution;
   return (
     <tr className={fresh ? 'clickable fresh' : 'clickable'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a,button')) onOpen(); }}>
-      <td className="name"><Link to={`/runs/${r.id}`}>{r.name}</Link><div className="mono dim xs">{r.id}</div></td>
+      <td className="name"><Link to={`/runs/${r.id}`}>{r.name}</Link>{r.origin?.kind === 'import' && <span className="tag imported" title="Created by an import">imported</span>}{r.extension && <span className="tag" title={r.extension.mode === 'fork' ? `Fork at epoch ${r.extension.fromEpoch ?? '?'}` : 'Continuation'}>{r.extension.mode}</span>}<div className="mono dim xs">{r.id}</div></td>
       <td><StateBadge state={e.state} sky={e.skyStatus} /></td>
       <td className="mono" data-label="GPU">{r.compute.gpuCount} × {r.compute.gpuType}</td>
       <td data-label="By" title={r.owner.subject}>{r.owner.name ?? r.owner.subject}</td>

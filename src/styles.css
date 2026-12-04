@@ -247,6 +247,8 @@ select { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); bor
 .field input::placeholder { color: var(--ink-3); }
 .field-error { margin-top: 2px; font-size: 12px; color: var(--err); }
 .form-foot { padding-top: 18px; border-top: 1px solid var(--line); }
+.check-result { display: grid; gap: 12px; margin-bottom: 16px; }
+.check-result .section-gap { margin-top: 0; }
 .summary { margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--err); border-radius: 8px; background: var(--err-soft); color: var(--err); }
 .summary ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 
@@ -330,6 +332,53 @@ select { height: 26px; padding: 0 6px; border: 1px solid var(--line-strong); bor
 .row.center { justify-content: center; }
 .dialog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
 .summary-path { flex: 1 1 240px; min-width: 0; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* Imports, extension */
+.badge.origin { --c: var(--accent); --c-bg: var(--accent-soft); }
+.badge.origin:hover { text-decoration: none; filter: brightness(1.05); }
+td.name .tag { margin-left: 8px; vertical-align: 1px; }
+.tag.imported { background: var(--accent-soft); color: var(--accent); }
+.progress { display: flex; flex-direction: column; gap: 4px; min-width: 160px; margin-top: 6px; }
+.progress-bar { height: 6px; border-radius: 3px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.progress-bar span { display: block; height: 100%; background: var(--st-running); transition: width .6s ease; }
+.section-gap { margin-top: 16px; }
+.kv.wide { grid-template-columns: 100px minmax(0, 1fr); }
+ul.plain { margin: 4px 0 0; padding-left: 18px; }
+.fgroup + .fgroup { border-top: 1px solid var(--line); }
+.fgroup summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 9px 16px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.fgroup summary:hover { background: var(--surface-2); }
+.fgroup table { border-top: 1px solid var(--line); }
+.fgroup td { padding: 6px 16px; font-size: 12.5px; }
+.fgroup td.mono { overflow-wrap: anywhere; }
+.dialog-form { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; min-height: 0; }
+.dialog-form .empty { padding: 28px 8px; }
+
+/* Config file loading */
+.drop { border-radius: 8px; }
+.drop.over { outline: 2px dashed var(--accent); outline-offset: 4px; background: var(--accent-soft); }
+.load-row { margin-bottom: 8px; }
+
+/* Clade tree */
+.clade-tree { margin: 0; padding: 0; list-style: none; }
+.clade-tree .clade-tree { margin-left: 11px; padding-left: 16px; border-left: 1px solid var(--line-strong); }
+.clade-tree li { position: relative; }
+.clade-tree .clade-tree > li::before { content: ''; position: absolute; left: -16px; top: 17px; width: 12px; border-top: 1px solid var(--line-strong); }
+.clade-node { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; padding: 6px 10px; border-radius: 6px; }
+.clade-node.here { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 35%, transparent); }
+.clade-node code { font-size: 11.5px; }
+.clade-node.pending { border: 1px dashed var(--line-strong); opacity: .85; }
+.clade-node .btn.sm { height: 24px; }
+.lineage-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 2px; }
+.chip { padding: 1px 7px; border-radius: 4px; background: var(--surface-2); font-size: 11.5px; }
+.warn-text { color: var(--warn); }
+.clade-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; }
+.clade-head h2 { margin-bottom: 2px; }
+.clade-kv { flex: 1 1 320px; max-width: 560px; }
+.env { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.cache-list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.table-scroll { overflow-x: auto; }
+.asset-list { margin: 0 0 6px; }
+.asset-list li { overflow-wrap: anywhere; }
 
 /* Narrow screens: tables become cards */
 @media (max-width: 720px) {

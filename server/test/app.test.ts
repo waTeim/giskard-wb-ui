@@ -31,7 +31,8 @@ async function mockProvider() {
 
   async function tokens(nonce?: string) {
     const n = ++state.n;
-    const rt = `rt-${n}`;
+    // Long and distinctive, so the "not in plain text" check cannot match encrypted cookie text by chance.
+    const rt = `refresh-token-plaintext-${n}`;
     refreshTokens.add(rt);
     const idToken = await new SignJWT({ preferred_username: 'alice', ...(nonce ? { nonce } : {}) })
       .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
@@ -233,7 +234,7 @@ describe('server', () => {
     assert.ok(tokenRequest.get('code_verifier'));
     // The secret, refresh token and ID token stay in the encrypted cookie, never in plain text.
     const cookieText = [...b.jar.values()].join(';');
-    assert.ok(!cookieText.includes('rt-') && !cookieText.includes(CLIENT_SECRET));
+    assert.ok(!cookieText.includes('refresh-token-plaintext') && !cookieText.includes(CLIENT_SECRET));
     for (const name of b.jar.keys()) assert.match(name, /^gw_session\.\d$/);
 
     const r = await b.request('/auth/session');

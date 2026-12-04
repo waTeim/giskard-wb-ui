@@ -1,0 +1,27 @@
+# Giskard Workbench UI server configuration (not served to browsers).
+# Mounted at /etc/giskard-ui/config.yaml (CONFIG_FILE overrides the path).
+# Secrets come from the environment, never this file:
+#   OIDC_CLIENT_SECRET   the confidential client's secret (required)
+#   SESSION_SECRET       key for the session cookies, 32+ characters (optional; defaults to the client secret)
+# Any key below can also be set by environment: PUBLIC_URL, API_BASE_URL, OIDC_ISSUER,
+# OIDC_CLIENT_ID, OIDC_SCOPE, OIDC_AUDIENCE.
+
+# Origin this UI is served from. Redirect URI: <publicUrl>/auth/callback.
+publicUrl: https://giskard.example.com
+
+# The API's public origin. Browsers call it directly with the access token, so its
+# server.cors_allowed_origins must list publicUrl.
+apiBaseUrl: https://giskard-api.example.com
+
+oidc:
+  # Keycloak realm URL: https://<host>/realms/<realm>
+  issuer: https://keycloak.example.com/realms/giskard
+  # Confidential client (client authentication on, standard flow).
+  clientId: giskard-ui
+  scope: openid profile
+  # Audience the API requires. Sign-in fails with an explanation when access tokens lack it.
+  audience: giskard-api
+
+session:
+  # Longest a sign-in lasts. Keycloak's SSO session limits can end it sooner.
+  maxAgeSeconds: 43200

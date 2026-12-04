@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, configLayers, isActive, isTerminal, type ConfigEntry, type Results, type Run } from '../api';
+import { ApiError, configLayers, isActive, isTerminal, type ConfigEntry, type Results, type Run, type UploadCategory } from '../api';
 import { ansiToHtml, stripAnsi } from '../ansi';
 import { toText } from '../configText';
 import { isGone, keys, useOptions, useSavedConfig, useCollect, useDeleteRun, useLogs, useResults, useRun, useRunAction, useStatusPolling } from '../queries';
-import { absTime, bytes, middle } from '../format';
+import { absTime, brief, bytes, middle } from '../format';
 import { CodeEditor } from '../components/CodeEditor';
+import { CladeView, EnvSummary, envDrift, fmtAlign } from '../components/CladeView';
+import { ExtendDialog } from '../components/ExtendDialog';
 import { Confirm, CopyButton, Duration, ErrorBox, NotFound, PathText, StateBadge, Time, useToast } from '../components/ui';
 
-type Tab = 'definition' | 'logs' | 'results';
+type Tab = 'definition' | 'logs' | 'results' | 'clade';
 type ConfirmKind = 'stop' | 'abort' | 'delete';
 
 const CONFIRM: Record<ConfirmKind, { title: string; body: string; action: string; danger: boolean }> = {
@@ -21,7 +23,7 @@ const CONFIRM: Record<ConfirmKind, { title: string; body: string; action: string
 export function RunDetail() {
   const { id = '' } = useParams();
   const [sp, setSp] = useSearchParams();
-  const tab = (['definition', 'logs', 'results'].includes(sp.get('tab') ?? '') ? sp.get('tab') : 'definition') as Tab;
+  const wanted = (['definition', 'logs', 'results', 'clade'].includes(sp.get('tab') ?? '') ? sp.get('tab') : 'definition') as Tab;
   const nav = useNavigate();
   const toast = useToast();
   const run = useRun(id);
@@ -33,6 +35,8 @@ export function RunDetail() {
   const del = useDeleteRun(id);
   const collect = useCollect(id);
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null);
+  const [extending, setExtending] = useState(false);
+  const options = useOptions();
 
   // Results are not listed automatically when a run ends: collect once per run.
   const autoCollected = useRef<string | null>(null);
@@ -58,6 +62,10 @@ export function RunDetail() {
   if (!r) return <p className="dim">Loading run…</p>;
 
   const e = r.execution, s = e.state;
+  // A run is in a clade once it has finished and published (incremental or imported runs).
+  const hasClade = !!r.publication?.clade;
+  const tabs: Tab[] = hasClade ? ['definition', 'logs', 'results', 'clade'] : ['definition', 'logs', 'results'];
+  const tab: Tab = tabs.includes(wanted) ? wanted : 'definition';
   const busy = act.isPending || del.isPending;
   const isDraft = !gone && s === 'draft';
   const canStop = !gone && (s === 'submitting' || s === 'queued' || s === 'running');
@@ -83,12 +91,19 @@ export function RunDetail() {
             <code>{r.id}</code><CopyButton text={r.id} label="Copy run ID" />
             <span>Created by {r.owner.name ?? r.owner.subject} · <Time iso={r.createdAt} /></span>
           </div>
+          {(r.origin || r.extension) && (
+            <div className="sub">
+              {r.origin?.kind === 'import' && <Link className="badge origin" to={`/imports/${r.origin.importId}`} title="Created by an import, not run on Lambda">Imported</Link>}
+              {r.extension && <ExtensionLine ext={r.extension} />}
+            </div>
+          )}
         </div>
         <div className="actions">
           {isDraft && <Link className="btn" to={`/runs/${r.id}/edit`}>Edit</Link>}
           {isDraft && <button type="button" className="btn primary" disabled={busy} onClick={() => act.mutate('start')}>Start</button>}
           {canStop && <button type="button" className="btn" disabled={busy} onClick={() => setConfirm('stop')}>Stop</button>}
           {canAbort && <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirm('abort')}>Abort</button>}
+          {!gone && isTerminal(s) && <button type="button" className="btn" disabled={busy || !options.data} onClick={() => setExtending(true)}>Extend…</button>}
           <Menu>
             <Link role="menuitem" to={`/runs/new?from=${encodeURIComponent(r.id)}`}>Duplicate</Link>
             {canDelete && <button type="button" role="menuitem" className="danger" onClick={() => setConfirm('delete')}>Delete</button>}
@@ -96,6 +111,7 @@ export function RunDetail() {
         </div>
       </div>
 
+      {extending && options.data && <ExtendDialog run={r} options={options.data} onClose={() => setExtending(false)} />}
       {confirm && <Confirm {...CONFIRM[confirm]} busy={busy} onConfirm={onConfirm} onCancel={() => setConfirm(null)} />}
       {actionFailed && <ErrorBox error={act.error} onRetry={() => act.variables && act.mutate(act.variables)} />}
       {del.error && !(del.error instanceof ApiError && del.error.status === 409) && <ErrorBox error={del.error} onRetry={() => del.mutate()} />}
@@ -124,7 +140,7 @@ export function RunDetail() {
       </section>
 
       <div className="tabs" role="tablist">
-        {(['definition', 'logs', 'results'] as Tab[]).map(t => (
+        {tabs.map(t => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setSp(t === 'definition' ? {} : { tab: t }, { replace: true })}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -134,9 +150,23 @@ export function RunDetail() {
         {tab === 'definition' && <DefinitionTab run={r} />}
         {gone && tab !== 'definition' && <p className="empty dashed">Not available: the run was deleted</p>}
         {!gone && tab === 'logs' && <LogsTab run={r} />}
+        {!gone && tab === 'clade' && <CladeView run={r} options={options.data} />}
         {!gone && tab === 'results' && <ResultsTab run={r} collecting={collect.isPending} onCollect={() => collect.mutate()} collectError={handled(collect.error) ? null : collect.error} />}
       </div>
     </>
+  );
+}
+
+/** "Fork of <parent> at epoch E (+N)" or "Continuation of <parent>", linking to the parent. */
+function ExtensionLine({ ext }: { ext: NonNullable<Run['extension']> }) {
+  const parent = useRun(ext.parentRunId, { poll: false });
+  const link = <Link to={`/runs/${ext.parentRunId}`}>{parent.data?.name ?? ext.parentRunId}</Link>;
+  if (ext.mode === 'continue') return <span>Continuation of {link}</span>;
+  return (
+    <span>
+      Fork of {link}{ext.fromEpoch != null && <> at epoch {ext.fromEpoch}</>}{ext.moreEpochs != null && <> (+{ext.moreEpochs})</>}
+      {ext.artifactLabel && <> · <code>{ext.artifactLabel}</code></>}
+    </span>
   );
 }
 
@@ -184,11 +214,77 @@ function DefinitionTab({ run }: { run: Run }) {
           <dl className="kv">{assets.map((a, i) => <Fragment key={i}><dt className="mono" title={a.key}>{a.key.split('/').pop()}</dt><dd><PathText path={`${a.bucket}/${a.key}`} /></dd></Fragment>)}</dl>
         </section>
       )}
+      <WorkspaceCard run={run} />
+      <PublicationCard run={run} />
       <section className="card span flush">
         <h2>Config {layers.length > 1 && <span className="note dim">{layers.length} layers, applied in order. Later layers override earlier ones.</span>}</h2>
         {layers.map((e, i) => <LayerView key={i} entry={e} index={i} count={layers.length} />)}
       </section>
     </div>
+  );
+}
+
+/** A legacy cache store (before workbench 0.4.3) is the results root's shared `cache`, not one per base. */
+const legacyCache = (w: NonNullable<Run['workspace']>) => !!w.cache && !!w.results && w.cache.replace(/\/$/, '') === `${w.results.replace(/\/$/, '')}/cache`;
+
+/** How the run was staged and published (docs/INCREMENTAL_WORKSPACES.md). */
+function WorkspaceCard({ run }: { run: Run }) {
+  const w = run.workspace;
+  if (!w) return null;
+  return (
+    <section className="card"><h2>Workspace <span className="tag">{w.mode}</span></h2>
+      <dl className="kv">
+        {w.mode === 'full' && <><dt>Why full</dt><dd>{w.reason ?? <span className="dim">not given</span>}</dd></>}
+        {w.mode === 'incremental' && <><dt>Staging</dt><dd>The trainer stages verified inputs and publishes only the files it created or changed</dd></>}
+        {w.parentRun && <><dt>Parent</dt><dd><Link to={`/runs/${w.parentRun}`}><code>{w.parentRun}</code></Link></dd></>}
+        {w.base && <><dt>Base</dt><dd><PathText path={w.base} /></dd></>}
+        {w.results && <><dt>Results</dt><dd><PathText path={w.results} /></dd></>}
+        {w.cache && <><dt>Cache</dt><dd><PathText path={w.cache} />{legacyCache(w) && <div className="dim xs">Shared store from before workbench 0.4.3, kept because the clade started there</div>}</dd></>}
+        {w.publishCachesEarly && <><dt>Caches</dt><dd>Published as soon as built, so a stopped or killed run still leaves them</dd></>}
+      </dl>
+    </section>
+  );
+}
+
+const PUBLICATION_TEXT: Record<string, string> = {
+  missing: 'The run ended without publishing (e.g. it was killed or failed while staging). It isn\u2019t in a clade and can\u2019t be extended.',
+  invalid: 'The run\u2019s provenance.json couldn\u2019t be read. It isn\u2019t in a clade and can\u2019t be extended.',
+};
+const UPLOAD_LABEL: Record<UploadCategory, string> = {
+  runArtifact: 'Run artifacts', newCache: 'New caches', reusedCache: 'Reused caches', inherited: 'Inherited', unknown: 'Other',
+};
+
+/** Summary of an incremental (or imported) run's published provenance. */
+function PublicationCard({ run }: { run: Run }) {
+  const p = run.publication;
+  if (!p) return null;
+  const uploaded = (Object.keys(UPLOAD_LABEL) as UploadCategory[]).filter(k => p.uploaded?.[k]).map(k => [k, p.uploaded![k]!] as const);
+  const drift = envDrift(p.environment, p.anchorEnvironment);
+  return (
+    <section className="card"><h2>Publication <span className={p.state === 'published' ? 'tag' : 'tag err-text'}>{p.state}</span></h2>
+      <dl className="kv">
+        {PUBLICATION_TEXT[p.state] && <><dt>Note</dt><dd className="err-text">{PUBLICATION_TEXT[p.state]}{p.error && <div><code>{p.error}</code></div>}</dd></>}
+        <dt>Checked</dt><dd><Time iso={p.checkedAt} /></dd>
+        {p.clade && <><dt>Clade</dt><dd><Link to={`/runs/${p.clade}`}><code>{p.clade}</code></Link>{p.depth != null && <span className="dim"> · depth {p.depth}{p.depth === 0 ? ' (anchor)' : ''}</span>}</dd></>}
+        {p.parent && <><dt>Parent</dt><dd><Link to={`/runs/${p.parent}`}><code>{p.parent}</code></Link></dd></>}
+        {p.exitCode != null && <><dt>Exit code</dt><dd><code className={p.exitCode ? 'err-text' : ''}>{p.exitCode}</code>{p.exitCode === 0 && <span className="dim"> · finished normally</span>}</dd></>}
+        {p.base && <><dt>Base</dt><dd><PathText path={p.base} /></dd></>}
+        {p.cache && <><dt>Cache</dt><dd><PathText path={p.cache} /></dd></>}
+        {p.datasetFingerprint && <><dt>Fingerprint</dt><dd><span className="path"><code title={p.datasetFingerprint}>{p.datasetFingerprint.slice(0, 12)}…</code><CopyButton text={p.datasetFingerprint} label="Copy dataset fingerprint" /></span></dd></>}
+        {uploaded.length > 0 && <><dt>Uploaded</dt><dd>{uploaded.map(([k, u]) => <div key={k}>{UPLOAD_LABEL[k]} <span className="dim">· {u.objects} {u.objects === 1 ? 'file' : 'files'}, {bytes(u.bytes)}</span></div>)}</dd></>}
+        {p.caches && <><dt>Caches</dt><dd>{p.caches.hit.length} reused · {p.caches.built.length} built
+          {p.caches.built.length > 0 && <div className="dim xs" title={p.caches.built.join('\n')}>built: {p.caches.built.join(', ')}</div>}</dd></>}
+        {p.cacheConflicts && p.cacheConflicts.length > 0 && <><dt>Conflicts</dt><dd className="err-text">{p.cacheConflicts.join(', ')}</dd></>}
+        {p.lineages && p.lineages.length > 0 && <><dt>Lineages</dt><dd>{p.lineages.map((l, i) => (
+          <div key={i}><code title={l.summary}>{l.label ?? 'unlabelled'}</code>
+            {l.freezeEpoch != null && <span className="dim"> · froze at {l.freezeEpoch}</span>}
+            {l.val_align != null && <span className="dim"> · val_align {fmtAlign(l.val_align)}</span>}
+            {l.taxonomyLineageStatus && <span className={l.taxonomyLineageStatus === 'pass' ? 'dim' : 'warn-text'}> · taxonomy {l.taxonomyLineageStatus}</span>}
+          </div>))}</dd></>}
+        {p.environment && <><dt>Trained on</dt><dd className="env"><EnvSummary env={p.environment} keys={['backend', 'gpu', 'torch', 'numpy', 'cuda', 'python', 'trainer']} /></dd></>}
+        {drift && <><dt>Drift</dt><dd className="warn-text">Differs from the clade's anchor: {drift}</dd></>}
+      </dl>
+    </section>
   );
 }
 

@@ -12,6 +12,7 @@ const TITLES: Record<BrowseKind, Record<PickMode, string>> = {
   trainer: { object: 'Choose a trainer wheel', folder: 'Choose a folder' },
   dataset: { object: 'Choose a dataset file', folder: 'Choose a dataset folder' },
   config: { object: 'Choose a file', folder: 'Choose a folder' },
+  staging: { object: 'Choose a file', folder: 'Choose a staged folder' },
 };
 
 export const matchLocation = (locations: StorageLocation[], v: Pick | null) =>
