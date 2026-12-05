@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { isActive, isTerminal, type Clade, type CladeMember, type Environment, type Options, type PublishedLineage, type Run } from '../api';
+import { isActive, isEditable, isTerminal, type Clade, type CladeMember, type Environment, type Options, type PublishedLineage, type Run } from '../api';
 import { isGone, useAllRuns, useClade } from '../queries';
 import { ExtendDialog } from './ExtendDialog';
 import { CopyButton, ErrorBox, StateBadge } from './ui';
@@ -88,7 +88,7 @@ function MemberNode({ m, current, run, anchorEnv, onExtend }: {
 
 function PendingNode({ run }: { run: Run }) {
   const s = run.execution.state;
-  const note = !isTerminal(s) ? (s === 'draft' ? 'draft' : 'in progress')
+  const note = !isTerminal(s) ? (s === 'draft' ? 'draft' : s === 'unscheduled' ? 'couldn’t be scheduled; start it again' : 'in progress')
     : run.publication?.state === 'missing' ? 'ended without publishing'
     : run.publication?.state === 'invalid' ? 'publication unreadable' : 'not published';
   return (
@@ -180,7 +180,7 @@ export function CladeView({ run, options }: { run: Run; options?: Options }) {
   const tree = useMemo(() => buildTree(c?.members ?? [], pending), [c, pending]);
 
   // No polling: refetch when a pending child finishes (it may have joined the clade), or publishes.
-  const unfinished = [...pending.values()].flat().filter(r => r.execution.state === 'draft' || isActive(r.execution.state) || (isTerminal(r.execution.state) && !r.publication)).map(r => r.id);
+  const unfinished = [...pending.values()].flat().filter(r => isEditable(r.execution.state) || isActive(r.execution.state) || (isTerminal(r.execution.state) && !r.publication)).map(r => r.id);
   const key = unfinished.join(',');
   const prev = useRef<string[]>([]);
   const { refetch } = q;

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, compareVersions, configLayers, minChildTrainer, trainerWheelVersion, type ConfigEntry, type FieldIssue, type Options, type Run, type RunInput, type SavedConfigSummary } from '../api';
+import { ApiError, api, compareVersions, configLayers, isEditable, minChildTrainer, trainerWheelVersion, type ConfigEntry, type FieldIssue, type Options, type Run, type RunInput, type SavedConfigSummary } from '../api';
 import { applyStatus, isGone, keys, onRunStarted, useConfigChoices, useOptions, useRun, useSavedConfig } from '../queries';
 import { byteSize, convertText, fromText, textError, toText, type TextFormat } from '../configText';
 import { bytes as fmtBytes } from '../format';
@@ -155,8 +155,8 @@ export function RunFormPage({ mode }: { mode: Mode }) {
     if (isGone(src.error)) return <NotFound what="Run" />;
     if (src.error) return <ErrorBox error={src.error} onRetry={() => src.refetch()} />;
     if (!src.data) return <p className="dim">Loading run…</p>;
-    if (mode === 'edit' && src.data.execution.state !== 'draft') {
-      return <div className="empty-page"><h1>Only drafts can be edited</h1><p className="dim">Duplicate the run to change it.</p><Link className="btn" to={`/runs/${src.data.id}`}>Back to run</Link></div>;
+    if (mode === 'edit' && !isEditable(src.data.execution.state)) {
+      return <div className="empty-page"><h1>Only drafts and unscheduled runs can be edited</h1><p className="dim">Duplicate the run to change it.</p><Link className="btn" to={`/runs/${src.data.id}`}>Back to run</Link></div>;
     }
     initial.current = src.data;
   }
@@ -184,7 +184,9 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
 
   // Other clients can edit, start or delete the draft while this form is open.
   const tracking = !!savedId && savedId === source?.id && !busy;
-  const lockedState = tracking && latest && latest.execution.state !== 'draft' ? latest.execution.state : null;
+  const lockedState = tracking && latest && !isEditable(latest.execution.state) ? latest.execution.state : null;
+  // An unscheduled run (SkyPilot couldn't place it) is edited like a draft and started again.
+  const unscheduled = mode === 'edit' && (latest ?? source)?.execution.state === 'unscheduled';
   const locked = tracking && (!!gone || !!lockedState);
   const changedElsewhere = tracking && !locked && !!latest && latest.updatedAt !== base && overwrite !== latest.updatedAt;
 
@@ -246,7 +248,7 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
       if (savedId && savedId === source?.id) {
         const fresh = await api.getRun(savedId);
         qc.setQueryData(keys.run(savedId), fresh);
-        if (fresh.execution.state !== 'draft' || (fresh.updatedAt !== base && fresh.updatedAt !== overwrite)) return;
+        if (!isEditable(fresh.execution.state) || (fresh.updatedAt !== base && fresh.updatedAt !== overwrite)) return;
       }
       const run = savedId ? await api.patchRun(savedId, toInput(f, true)) : await api.createRun(toInput(f, false));
       setSavedId(run.id); setBase(run.updatedAt); setOverwrite(null);
@@ -272,7 +274,7 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
   const gpu = o.gpus.find(g => g.type === f.gpuType);
   const dest = o.resultsLocations.find(l => l.id === f.destination);
   const size = inlineBytes(f.layers);
-  const title = savedId ? 'Edit draft' : 'New run';
+  const title = unscheduled ? 'Edit unscheduled run' : savedId ? 'Edit draft' : 'New run';
   const assetsOpen = showAssets || f.assets.length > 0;
 
   return (
@@ -283,7 +285,7 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
 
       {locked && (
         <div className="notice warn" role="alert">
-          <span>{gone ? 'This draft was deleted, possibly by another client.' : `This run was started elsewhere and is now ${lockedState}. Only drafts can be edited.`} You can save your version as a new run.</span>
+          <span>{gone ? 'This draft was deleted, possibly by another client.' : `This run was started elsewhere and is now ${lockedState}. Only drafts and unscheduled runs can be edited.`} You can save your version as a new run.</span>
           <div className="row">
             {!gone && <Link className="btn sm" to={`/runs/${savedId}`}>View run</Link>}
             <button type="button" className="btn sm primary" onClick={saveAsNew}>Save as new run instead</button>
@@ -396,8 +398,8 @@ function RunForm({ mode, options: o, source, latest, gone }: { mode: Mode; optio
         )}
         {formError && <div className="notice err" role="alert"><span>{formError}</span><button type="button" className="btn sm" onClick={() => submit(false)}>Retry</button></div>}
         <div className="row">
-          <button type="button" className="btn primary lg" disabled={busy || locked || changedElsewhere} onClick={() => submit(true)}>Save and start</button>
-          <button type="submit" className="btn lg" disabled={busy || locked || changedElsewhere}>Save draft</button>
+          <button type="button" className="btn primary lg" disabled={busy || locked || changedElsewhere} onClick={() => submit(true)}>{unscheduled ? 'Save and start again' : 'Save and start'}</button>
+          <button type="submit" className="btn lg" disabled={busy || locked || changedElsewhere}>{unscheduled ? 'Save' : 'Save draft'}</button>
           <Link className="btn ghost lg" to={savedId ? `/runs/${savedId}` : '/'}>Cancel</Link>
         </div>
       </div>

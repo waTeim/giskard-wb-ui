@@ -27,7 +27,7 @@ interface Group { key: string; label: string | null; dot: RunState | null; runs:
 // booting sub-status) is entering the running state; stopping and aborting are leaving it, so they share a group.
 const GROUPS: { key: string; states: RunState[] }[] = [
   { key: 'running', states: ['running'] }, { key: 'queued', states: ['queued'] }, { key: 'submitting', states: ['submitting'] },
-  { key: 'stopping', states: ['stopping', 'aborting'] }, { key: 'draft', states: ['draft'] },
+  { key: 'stopping', states: ['stopping', 'aborting'] }, { key: 'unscheduled', states: ['unscheduled'] }, { key: 'draft', states: ['draft'] },
   { key: 'failed', states: ['failed'] }, { key: 'succeeded', states: ['succeeded'] }, { key: 'stopped', states: ['stopped'] }, { key: 'aborted', states: ['aborted'] },
 ];
 

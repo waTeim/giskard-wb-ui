@@ -1,6 +1,6 @@
 import { accessToken, apiBaseUrl, refresh, signedInRecently, signIn } from './auth';
 
-export type RunState = 'draft' | 'submitting' | 'queued' | 'running' | 'stopping' | 'stopped' | 'succeeded' | 'failed' | 'aborting' | 'aborted';
+export type RunState = 'draft' | 'submitting' | 'queued' | 'running' | 'stopping' | 'stopped' | 'succeeded' | 'failed' | 'aborting' | 'aborted' | 'unscheduled';
 
 export const ACTIVE: RunState[] = ['submitting', 'queued', 'running', 'stopping', 'aborting'];
 export const TERMINAL: RunState[] = ['succeeded', 'failed', 'stopped', 'aborted'];
@@ -9,6 +9,12 @@ export const TERMINAL: RunState[] = ['succeeded', 'failed', 'stopped', 'aborted'
 export const SKY_PHASE: Record<string, string> = { INIT: 'booting', STARTING: 'booting', SETTING_UP: 'setting up', RECOVERING: 'recovering' };
 export const isActive = (s: RunState) => ACTIVE.includes(s);
 export const isTerminal = (s: RunState) => TERMINAL.includes(s);
+/** States a run can be edited (PATCH) and started in. `unscheduled` (SkyPilot couldn't place the job)
+ *  is neither active nor terminal: nothing ran, so it is edited and started again like a draft. */
+export const EDITABLE: RunState[] = ['draft', 'unscheduled'];
+export const isEditable = (s: RunState) => EDITABLE.includes(s);
+/** States a run can be deleted in. */
+export const canDeleteRun = (s: RunState) => isEditable(s) || isTerminal(s);
 
 /** `store` is optional in requests; the server fills it in on saved runs. */
 export interface Location { store?: string; bucket: string; key: string }
@@ -30,6 +36,8 @@ export interface Execution {
   submittedAt?: string; startedAt?: string; finishedAt?: string; lastCheckedAt?: string;
   statusUncertain?: boolean; stopRequestedAt?: string; abortRequestedAt?: string;
   cancellation?: Cancellation;
+  /** Earlier attempts of an unscheduled run that was started again, oldest first. */
+  previousAttempts?: { skyJobId?: number; skyStatus?: string; submittedAt?: string; finishedAt?: string; message?: string }[];
 }
 export interface ResultObject { key: string; path: string; size: number; lastModified?: string; etag?: string }
 export type Trainer = { store?: string; bucket: string; key: string; entrypoint: string };

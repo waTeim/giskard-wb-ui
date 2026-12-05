@@ -134,6 +134,16 @@ the pods. After rotating the Secret (or changing an `existingConfigMap`), run
   that `/auth/login` redirects to the issuer with the right redirect URI. That proves the pod can
   reach Keycloak. A full sign-in needs a browser.
 
+## Unscheduled runs
+
+When SkyPilot can't place a queued job (e.g. no A10 in Lambda's catalog at that moment), the run
+becomes **unscheduled** (amber badge, its own group in the runs list). Nothing ran, so it's neither
+active nor finished. The run page shows SkyPilot's reason, a notice, and the earlier attempts with
+their messages. It offers **Start again** (primary), **Edit** (e.g. another GPU type; the form then
+offers **Save and start again**) and **Delete**. Starting it again keeps its parent, configs and
+trainer, so it's the way to retry a fork or continuation; Duplicate would lose the parent. In the
+Clade tab an unscheduled child appears dashed under its parent.
+
 ## Other clients
 
 The UI assumes other clients (other browsers, scripts, CI) use the API at the same time:

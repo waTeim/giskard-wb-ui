@@ -22,6 +22,7 @@
   --st-failed: oklch(0.5 0.19 27); --st-failed-bg: oklch(0.94 0.004 260);
   --st-stopped: oklch(0.48 0.18 27); --st-stopped-bg: oklch(0.94 0.04 27);
   --st-aborted: oklch(0.48 0.02 30); --st-aborted-bg: oklch(0.94 0.008 30);
+  --st-unscheduled: oklch(0.47 0.12 60); --st-unscheduled-bg: oklch(0.95 0.05 70);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -44,6 +45,7 @@
     --st-failed: oklch(0.78 0.14 25); --st-failed-bg: oklch(0.28 0.008 260);
     --st-stopped: oklch(0.8 0.13 25); --st-stopped-bg: oklch(0.33 0.08 25);
     --st-aborted: oklch(0.75 0.02 30); --st-aborted-bg: oklch(0.28 0.01 30);
+    --st-unscheduled: oklch(0.84 0.13 70); --st-unscheduled-bg: oklch(0.32 0.07 65);
   }
 }
 
@@ -102,6 +104,9 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .st-failed { --c: var(--st-failed); --c-bg: var(--st-failed-bg); }
 .st-stopped { --c: var(--st-stopped); --c-bg: var(--st-stopped-bg); }
 .st-aborted { --c: var(--st-aborted); --c-bg: var(--st-aborted-bg); }
+.st-unscheduled { --c: var(--st-unscheduled); --c-bg: var(--st-unscheduled-bg); }
+.badge.st-unscheduled { box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 45%, transparent); }
+.attempts { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
 .badge.st-queued.booting { --c: var(--st-booting); }
 
 /* Segmented control */

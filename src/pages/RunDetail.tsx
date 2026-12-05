@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, configLayers, isActive, isTerminal, type ConfigEntry, type Results, type Run, type UploadCategory } from '../api';
+import { ApiError, canDeleteRun, configLayers, isActive, isEditable, isTerminal, type ConfigEntry, type Results, type Run, type UploadCategory } from '../api';
 import { ansiToHtml, stripAnsi } from '../ansi';
 import { toText } from '../configText';
 import { isGone, keys, useOptions, useSavedConfig, useCollect, useDeleteRun, useLogs, useResults, useRun, useRunAction, useStatusPolling } from '../queries';
@@ -51,7 +51,7 @@ export function RunDetail() {
   const st = r?.execution.state;
   useEffect(() => {
     if (!confirm || !st) return;
-    const ok = confirm === 'delete' ? st === 'draft' || isTerminal(st)
+    const ok = confirm === 'delete' ? canDeleteRun(st)
       : confirm === 'stop' ? st === 'submitting' || st === 'queued' || st === 'running'
       : isActive(st) && st !== 'aborting';
     if (gone || !ok) { setConfirm(null); toast(gone ? 'This run was deleted' : `The run is now ${st}`); }
@@ -67,10 +67,10 @@ export function RunDetail() {
   const tabs: Tab[] = hasClade ? ['definition', 'logs', 'results', 'clade'] : ['definition', 'logs', 'results'];
   const tab: Tab = tabs.includes(wanted) ? wanted : 'definition';
   const busy = act.isPending || del.isPending;
-  const isDraft = !gone && s === 'draft';
+  const isDraft = !gone && isEditable(s);   // draft, or unscheduled: edit and start (again)
   const canStop = !gone && (s === 'submitting' || s === 'queued' || s === 'running');
   const canAbort = canStop || (!gone && s === 'stopping');
-  const canDelete = !gone && (s === 'draft' || isTerminal(s));
+  const canDelete = !gone && canDeleteRun(s);
   const handled = (err: unknown) => err instanceof ApiError && (err.status === 409 || err.status === 404);
   const actionFailed = act.error && !handled(act.error);
 
@@ -100,7 +100,7 @@ export function RunDetail() {
         </div>
         <div className="actions">
           {isDraft && <Link className="btn" to={`/runs/${r.id}/edit`}>Edit</Link>}
-          {isDraft && <button type="button" className="btn primary" disabled={busy} onClick={() => act.mutate('start')}>Start</button>}
+          {isDraft && <button type="button" className="btn primary" disabled={busy} onClick={() => act.mutate('start')}>{s === 'unscheduled' ? 'Start again' : 'Start'}</button>}
           {canStop && <button type="button" className="btn" disabled={busy} onClick={() => setConfirm('stop')}>Stop</button>}
           {canAbort && <button type="button" className="btn danger" disabled={busy} onClick={() => setConfirm('abort')}>Abort</button>}
           {!gone && isTerminal(s) && <button type="button" className="btn" disabled={busy || !options.data} onClick={() => setExtending(true)}>Extend…</button>}
@@ -126,6 +126,12 @@ export function RunDetail() {
           </div>
         )}
         <div className="panel-body">
+          {s === 'unscheduled' && (
+            <div className="notice warn" role="status"><span>
+              <strong>SkyPilot couldn't schedule this run</strong>, e.g. the GPU type wasn't available at that moment. Nothing ran.
+              {' '}Start it again, or edit it first (e.g. another GPU type). It keeps its {r.extension ? 'parent, ' : ''}configs and trainer{r.extension ? '; Duplicate would lose the parent' : ''}.
+            </span></div>
+          )}
           <p>{e.message ?? (s === 'draft' ? 'Draft. Not submitted yet.' : '')}</p>
           {e.lastError && <pre className="last-error" role="alert">{e.lastError}</pre>}
           <dl className="times">
@@ -135,6 +141,17 @@ export function RunDetail() {
             <div><dt>Last checked</dt><dd><Time iso={e.lastCheckedAt} /></dd></div>
             <div><dt>Duration</dt><dd><Duration start={e.startedAt} end={e.finishedAt} /></dd></div>
           </dl>
+          {e.previousAttempts && e.previousAttempts.length > 0 && (
+            <details>
+              <summary className="dim">{e.previousAttempts.length === 1 ? '1 earlier attempt' : `${e.previousAttempts.length} earlier attempts`}</summary>
+              <ol className="attempts">{e.previousAttempts.map((a, i) => (
+                <li key={i}>
+                  <Time iso={a.submittedAt} />{a.skyJobId != null && <span className="dim"> · sky job {a.skyJobId}</span>}{a.skyStatus && <span className="dim"> · {a.skyStatus}</span>}
+                  {a.message && <div className="mono xs">{a.message}</div>}
+                </li>
+              ))}</ol>
+            </details>
+          )}
           {e.skyJobId != null && <div className="debug">sky job {e.skyJobId} · {e.skyStatus ?? 'unknown'} · {e.skyJobName ?? ''}</div>}
         </div>
       </section>
